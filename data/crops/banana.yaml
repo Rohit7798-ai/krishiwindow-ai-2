@@ -1,0 +1,178 @@
+crop_id: banana
+names:
+  en: Banana (Grand Naine)
+  mr: केळी (ग्रँड नैन)
+  hi: केला (ग्रैंड नैन)
+primary_district: jalgaon
+source_reference: ICAR-NRCB & MPKV Rahuri Banana Drip Fertigation Guide
+total_duration_days: 330
+
+stages:
+  - id: planting_vegetative
+    names: { en: Planting & Early Vegetative, mr: लागवड व सुरुवातीची वाढ, hi: रोपण व प्रारंभिक वृद्धि }
+    day_start: 0
+    day_end: 90
+    weather_thresholds:
+      max_temp_c: 40
+      rain_alert_mm_72h: 60
+      spray_max_wind_kmh: 18
+    fertilizer_per_acre:
+      note: Drip fertigation phase 1 (deterministic stage-based NPK per acre)
+      note_i18n:
+        en: Drip fertigation phase 1 (deterministic stage-based NPK per acre)
+        mr: ठिबक खत टप्पा १ (अवस्थेनुसार प्रति एकर NPK मात्रा)
+        hi: ड्रिप उर्वरक चरण 1 (अवस्था अनुसार प्रति एकड़ NPK मात्रा)
+      nitrogen_kg: 45
+      phosphorus_kg: 25
+      potassium_kg: 35
+    actions:
+      - Maintain uniform soil moisture via drip; avoid waterlogging if >60 mm rain is forecast.
+      - Desucker unwanted side-shoots regularly.
+    actions_i18n:
+      en:
+        - Maintain uniform soil moisture via drip; avoid waterlogging if >60 mm rain is forecast.
+        - Desucker unwanted side-shoots regularly.
+      mr:
+        - ठिबक सिंचनाद्वारे एकसमान ओलावा ठेवा; ६० मिमी पेक्षा जास्त पाऊस अपेक्षित असल्यास पाणी साचू देऊ नका.
+        - अनावश्यक फुटवे (पिल) नियमित काढा.
+      hi:
+        - ड्रिप से एकसमान नमी बनाए रखें; 60 मिमी से अधिक बारिश के पूर्वानुमान में जलभराव न होने दें।
+        - अनचाहे बगल के पौधे (सकर्स) नियमित रूप से हटाएं।
+
+  - id: active_vegetative_shooting
+    names: { en: Active Vegetative & Shooting, mr: जोमदार वाढ व घड निसवणे, hi: सक्रिय वृद्धि व घार निकलना }
+    day_start: 91
+    day_end: 210
+    weather_thresholds:
+      max_temp_c: 39
+      rain_alert_mm_72h: 50
+      spray_max_wind_kmh: 20
+    fertilizer_per_acre:
+      note: High potash & nitrogen phase for pseudostem strength
+      note_i18n:
+        en: High potash & nitrogen phase for pseudostem strength
+        mr: खोड मजबुतीसाठी अधिक पालाश व नत्र टप्पा
+        hi: तने की मजबूती के लिए अधिक पोटाश व नाइट्रोजन चरण
+      nitrogen_kg: 75
+      phosphorus_kg: 15
+      potassium_kg: 80
+    actions:
+      - Provide windbreak/propping support if high winds (>20 km/h) or storms are forecast.
+      - Check lower leaves for yellow/brown Sigatoka streaks after humid weather.
+    actions_i18n:
+      en:
+        - Provide windbreak/propping support if high winds (>20 km/h) or storms are forecast.
+        - Check lower leaves for yellow/brown Sigatoka streaks after humid weather.
+      mr:
+        - वारा (>२० किमी/तास) किंवा वादळ अपेक्षित असल्यास बांबूचा आधार द्या.
+        - दमट हवामानानंतर खालच्या पानांवर सिगाटोका करप्याचे पिवळे-तपकिरी चट्टे तपासा.
+      hi:
+        - तेज हवा (>20 किमी/घंटा) या तूफान के पूर्वानुमान में पौधों को सहारा दें।
+        - नमी वाले मौसम के बाद निचली पत्तियों पर सिगाटोका के पीले-भूरे धब्बे जांचें।
+
+  - id: bunch_development
+    names: { en: Bunch Development & Filling, mr: घड भरणे व पोसणे, hi: घार विकास व भराव }
+    day_start: 211
+    day_end: 290
+    weather_thresholds:
+      max_temp_c: 38
+      rain_alert_mm_72h: 40
+      spray_max_wind_kmh: 18
+    fertilizer_per_acre:
+      note: Potash-dominant phase for finger size and TSS
+      note_i18n:
+        en: Potash-dominant phase for finger size and TSS
+        mr: फळांचा आकार व गोडीसाठी पालाशयुक्त टप्पा
+        hi: फल के आकार और मिठास के लिए पोटाश प्रमुख चरण
+      nitrogen_kg: 20
+      phosphorus_kg: 0
+      potassium_kg: 85
+    actions:
+      - Bag bunches with perforated polythene/non-woven sleeves to prevent sunburn (>38°C) and thrips scarring.
+      - Support heavy bunches with bamboo/nylon propping.
+    actions_i18n:
+      en:
+        - Bag bunches with perforated polythene/non-woven sleeves to prevent sunburn (>38°C) and thrips scarring.
+        - Support heavy bunches with bamboo/nylon propping.
+      mr:
+        - उन्हाचा तडाखा (>३८°C) व थ्रिप्सपासून वाचवण्यासाठी घडावर छिद्र असलेल्या पिशव्या (बंच कव्हर) बांधा.
+        - जड घडांना बांबू किंवा नायलॉन दोरीने आधार द्या.
+      hi:
+        - तेज धूप (>38°C) और थ्रिप्स से बचाने के लिए घार को छेद वाली पॉलिथीन/कवर से ढकें।
+        - भारी घारों को बांस या नायलॉन रस्सी से सहारा दें।
+
+  - id: maturity_harvest
+    names: { en: Maturity & Harvesting, mr: पक्वता व काढणी, hi: परिपक्वता व कटाई }
+    day_start: 291
+    day_end: 330
+    weather_thresholds:
+      max_temp_c: 40
+      rain_alert_mm_72h: 25
+      spray_max_wind_kmh: 18
+    fertilizer_per_acre:
+      note: Stop fertigation 15 days before harvest
+      note_i18n:
+        en: Stop fertigation 15 days before harvest
+        mr: काढणीपूर्वी १५ दिवस खत देणे बंद करा
+        hi: कटाई से 15 दिन पहले उर्वरक बंद करें
+      nitrogen_kg: 0
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - Harvest at 75–80% angularity maturity for distant transport.
+      - Plan harvest before heavy rain (>25 mm in 72h) to avoid muddy field transport losses.
+    actions_i18n:
+      en:
+        - Harvest at 75–80% angularity maturity for distant transport.
+        - Plan harvest before heavy rain (>25 mm in 72h) to avoid muddy field transport losses.
+      mr:
+        - दूरच्या बाजारासाठी ७५–८०% पक्वतेवर घड कापा.
+        - पुढील ७२ तासांत जोरदार पाऊस (>२५ मिमी) असल्यास त्याआधीच काढणीचे नियोजन करा.
+      hi:
+        - दूर की मंडी के लिए 75–80% परिपक्वता पर घार की कटाई करें।
+        - अगले 72 घंटों में भारी बारिश (>25 मिमी) से पहले कटाई की योजना बनाएं।
+
+diseases:
+  - id: sigatoka_leaf_spot
+    names: { en: Yellow Sigatoka Leaf Spot, mr: सिगाटोका करपा, hi: सिगाटोका पत्ती धब्बा }
+    symptoms:
+      - Pale yellow streaks parallel to leaf veins turning brown/black with yellow halos
+      - Premature drying of older leaves during humid weather
+    follow_up_questions:
+      - Did these spots appear after continuous rain or high morning dew?
+      - Are older lower leaves drying from the margins inward?
+    treatment_steps:
+      - Prune and safely remove severely infected lower leaves to improve airflow.
+      - Ensure field drainage to reduce humidity around the canopy.
+      - Contact local KVK Mamurabad (Jalgaon) for approved fungicide rotation.
+    source: ICAR-NRCB & MPKV Rahuri Banana Advisory
+    do_not_prescribe_dosage_via_ai: true
+
+  - id: panama_wilt
+    names: { en: Panama Wilt (Fusarium), mr: पनामा मर रोग, hi: पनामा उकठा रोग }
+    symptoms:
+      - Yellowing of older leaves starting from margins and collapsing at petiole
+      - Reddish-brown vascular discoloration inside cut pseudostem
+    follow_up_questions:
+      - Do yellowed leaves hang down like a skirt around the stem?
+      - Is there brownish discoloration inside the pseudostem?
+    treatment_steps:
+      - Isolate affected plants; do not move soil or irrigation water from infected patches to healthy rows.
+      - Uproot and destroy confirmed infected mats away from the field.
+      - Consult KVK Mamurabad / Agriculture Officer for Trichoderma-based soil management in neighboring plants.
+    source: ICAR-NRCB Fusarium Wilt Protocol
+    do_not_prescribe_dosage_via_ai: true
+
+mandis:
+  - name: Raver Banana Market
+    district: jalgaon
+    latitude: 21.2489
+    longitude: 76.0342
+  - name: Jalgaon APMC
+    district: jalgaon
+    latitude: 21.0077
+    longitude: 75.5626
+  - name: Bhusawal APMC
+    district: jalgaon
+    latitude: 21.0436
+    longitude: 75.7849

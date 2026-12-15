@@ -1,0 +1,178 @@
+crop_id: cotton
+names:
+  en: Cotton
+  mr: कापूस
+  hi: कपास
+primary_district: dhule
+source_reference: MPKV Rahuri & ICAR-CICR Package of Practices (Kharif Cotton)
+total_duration_days: 170
+
+stages:
+  - id: germination_establishment
+    names: { en: Germination & Establishment, mr: उगवण व रोप अवस्था, hi: अंकुरण व स्थापना }
+    day_start: 0
+    day_end: 25
+    weather_thresholds:
+      max_temp_c: 42
+      rain_alert_mm_72h: 40
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Basal dose (deterministic stage-based NPK per acre)
+      note_i18n:
+        en: Basal dose (deterministic stage-based NPK per acre)
+        mr: पेरणीवेळचा बेसल डोस (प्रति एकर NPK मात्रा)
+        hi: बुवाई के समय बेसल खुराक (प्रति एकड़ NPK मात्रा)
+      nitrogen_kg: 16
+      phosphorus_kg: 20
+      potassium_kg: 20
+    actions:
+      - Ensure drainage channels if heavy rain (>40 mm in 72h) is forecast to avoid seedling damping-off.
+      - Gap-fill missing hills within 10 days of sowing.
+    actions_i18n:
+      en:
+        - Ensure drainage channels if heavy rain (>40 mm in 72h) is forecast to avoid seedling damping-off.
+        - Gap-fill missing hills within 10 days of sowing.
+      mr:
+        - ७२ तासांत जोरदार पाऊस (>४० मिमी) अपेक्षित असल्यास रोपांचे नुकसान टाळण्यासाठी पाणी निचरा चारी काढा.
+        - पेरणीनंतर १० दिवसांत नांग्या (रिकाम्या जागा) भरून घ्या.
+      hi:
+        - 72 घंटों में भारी बारिश (>40 मिमी) के पूर्वानुमान में जल निकासी नालियां बनाएं।
+        - बुवाई के 10 दिनों के भीतर खाली स्थानों पर दोबारा बुवाई करें।
+
+  - id: vegetative_squaring
+    names: { en: Vegetative & Squaring, mr: शाखीय वाढ व पात्या लागणे, hi: वानस्पतिक वृद्धि व कलियाँ }
+    day_start: 26
+    day_end: 60
+    weather_thresholds:
+      max_temp_c: 40
+      rain_alert_mm_72h: 50
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: First top-dressing at 30 DAS
+      note_i18n:
+        en: First top-dressing at 30 DAS
+        mr: पेरणीनंतर ३० दिवसांनी पहिली वरखत मात्रा
+        hi: बुवाई के 30 दिन बाद पहली टॉप-ड्रेसिंग
+      nitrogen_kg: 16
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - Monitor underside of leaves for aphids, jassids, and whitefly; install yellow sticky traps.
+      - Schedule foliar spraying only when wind < 15 km/h and no rain is forecast for 24h.
+    actions_i18n:
+      en:
+        - Monitor underside of leaves for aphids, jassids, and whitefly; install yellow sticky traps.
+        - Schedule foliar spraying only when wind < 15 km/h and no rain is forecast for 24h.
+      mr:
+        - पानांखाली मावा, तुडतुडे व पांढरी माशी तपासा; पिवळे चिकट सापळे लावा.
+        - वारा १५ किमी/तास पेक्षा कमी व २४ तास पाऊस नसतानाच फवारणी करा.
+      hi:
+        - पत्तियों के नीचे माहू, फुदका और सफेद मक्खी की जांच करें; पीले चिपचिपे जाल लगाएं।
+        - हवा < 15 किमी/घंटा और 24 घंटे बारिश न होने पर ही छिड़काव करें।
+
+  - id: flowering_boll_formation
+    names: { en: Flowering & Boll Formation, mr: फुले व बोंड धरणे, hi: फूल व टिंडे बनना }
+    day_start: 61
+    day_end: 115
+    weather_thresholds:
+      max_temp_c: 38
+      rain_alert_mm_72h: 35
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Second top-dressing at 60 DAS + foliar boron/potash if needed
+      note_i18n:
+        en: Second top-dressing at 60 DAS + foliar boron/potash if needed
+        mr: ६० दिवसांनी दुसरी खत मात्रा + गरजेनुसार बोरॉन/पालाश फवारणी
+        hi: 60 दिन पर दूसरी खाद खुराक + जरूरत पर बोरॉन/पोटाश छिड़काव
+      nitrogen_kg: 16
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - Heat stress (>38°C) during flowering increases square/boll shedding; provide light irrigation if dry.
+      - Install pheromone traps (2/acre) for Pink Bollworm monitoring.
+    actions_i18n:
+      en:
+        - Heat stress (>38°C) during flowering increases square/boll shedding; provide light irrigation if dry.
+        - Install pheromone traps (2/acre) for Pink Bollworm monitoring.
+      mr:
+        - फुलोऱ्यात तापमान (>३८°C) वाढल्यास पात्या/बोंडे गळतात; जमीन कोरडी असल्यास हलके पाणी द्या.
+        - गुलाबी बोंडअळीच्या निरीक्षणासाठी एकरी २ कामगंध सापळे (फेरोमन ट्रॅप) लावा.
+      hi:
+        - फूल अवस्था में गर्मी (>38°C) से कलियाँ/टिंडे झड़ते हैं; सूखा होने पर हल्की सिंचाई दें।
+        - गुलाबी सुंडी की निगरानी के लिए प्रति एकड़ 2 फेरोमोन ट्रैप लगाएं।
+
+  - id: boll_bursting_picking
+    names: { en: Boll Bursting & Picking, mr: बोंड फुटणे व वेचणी, hi: टिंडे खिलना व चुनाई }
+    day_start: 116
+    day_end: 170
+    weather_thresholds:
+      max_temp_c: 40
+      rain_alert_mm_72h: 10
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: No soil nitrogen recommended during picking
+      note_i18n:
+        en: No soil nitrogen recommended during picking
+        mr: वेचणीच्या काळात जमिनीतून नत्र देऊ नका
+        hi: चुनाई के समय मिट्टी में नाइट्रोजन न दें
+      nitrogen_kg: 0
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - Pick dry, clean cotton early if rain (>10 mm in 72h) is forecast to protect lint quality.
+      - Store picked cotton in dry, ventilated bags away from moisture.
+    actions_i18n:
+      en:
+        - Pick dry, clean cotton early if rain (>10 mm in 72h) is forecast to protect lint quality.
+        - Store picked cotton in dry, ventilated bags away from moisture.
+      mr:
+        - ७२ तासांत पाऊस (>१० मिमी) अपेक्षित असल्यास कापसाची प्रत टिकवण्यासाठी कोरडी वेचणी लवकर करा.
+        - वेचलेला कापूस ओलाव्यापासून दूर कोरड्या, हवेशीर पोत्यात साठवा.
+      hi:
+        - 72 घंटों में बारिश (>10 मिमी) के पूर्वानुमान पर सूखी कपास की चुनाई जल्दी करें।
+        - चुने हुए कपास को नमी से दूर सूखे, हवादार बोरों में रखें।
+
+diseases:
+  - id: pink_bollworm
+    names: { en: Pink Bollworm, mr: गुलाबी बोंडअळी, hi: गुलाबी सुंडी }
+    symptoms:
+      - Rosette flowers (petals fail to open fully)
+      - Pin-hole entry marks on green bolls and stained lint inside
+    follow_up_questions:
+      - Do you see rosette-shaped closed flowers or pink larvae inside cut bolls?
+      - Are pheromone traps catching more than 8 moths per night for 3 consecutive days?
+    treatment_steps:
+      - Collect and destroy rosette flowers and fallen squares.
+      - Install pheromone traps at 2/acre for monitoring and mass trapping.
+      - Follow MPKV Rahuri / ICAR-CICR ETL-based spray advisory via your local Krishi Vigyan Kendra.
+    source: ICAR-CICR & MPKV Rahuri Cotton Advisory
+    do_not_prescribe_dosage_via_ai: true
+
+  - id: leaf_curl_sucking_pests
+    names: { en: Sucking Pest Leaf Curl (Jassids/Whitefly), mr: रस शोषणाऱ्या किडी (तुडतुडे/पांढरी माशी), hi: रस चूसने वाले कीट }
+    symptoms:
+      - Upward or downward curling of leaf margins with yellowing/reddening
+      - Sticky honeydew on leaves or tiny nymphs on leaf underside
+    follow_up_questions:
+      - Are tiny green hoppers or white flies visible when you gently shake the plant?
+      - Is curling mostly on young upper leaves?
+    treatment_steps:
+      - Place 6–8 yellow sticky traps per acre.
+      - Avoid unnecessary broad-spectrum sprays that kill ladybird beetles.
+      - Consult local KVK / Agriculture Officer if population crosses economic threshold (2 nymphs/leaf).
+    source: MPKV Rahuri Package of Practices
+    do_not_prescribe_dosage_via_ai: true
+
+mandis:
+  - name: Dhule APMC
+    district: dhule
+    latitude: 20.9012
+    longitude: 74.7772
+  - name: Shirpur APMC
+    district: dhule
+    latitude: 21.3489
+    longitude: 74.8806
+  - name: Amalner APMC
+    district: jalgaon
+    latitude: 21.0419
+    longitude: 75.0596

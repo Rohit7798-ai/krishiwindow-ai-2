@@ -1,0 +1,116 @@
+districts:
+  dhule:
+    names:
+      en: Dhule
+      mr: धुळे
+      hi: धुले
+    famous_crop: cotton
+    kvk:
+      name: Krishi Vigyan Kendra, Dhule
+      phone: "02562-240348"
+      location: Dhule
+    talukas:
+      - id: dhule
+        names: { en: Dhule, mr: धुळे, hi: धुले }
+        latitude: 20.9042
+        longitude: 74.7749
+      - id: sakri
+        names: { en: Sakri, mr: साक्री, hi: साक्री }
+        latitude: 20.9906
+        longitude: 74.3168
+      - id: shirpur
+        names: { en: Shirpur, mr: शिरपूर, hi: शिरपुर }
+        latitude: 21.3489
+        longitude: 74.8806
+      - id: shindkheda
+        names: { en: Shindkheda, mr: शिंदखेडा, hi: शिंदखेडा }
+        latitude: 21.2133
+        longitude: 74.6331
+
+  jalgaon:
+    names:
+      en: Jalgaon
+      mr: जळगाव
+      hi: जलगांव
+    famous_crop: banana
+    kvk:
+      name: Krishi Vigyan Kendra, Mamurabad (Jalgaon)
+      phone: "0257-2250986"
+      location: Jalgaon
+    talukas:
+      - id: jalgaon
+        names: { en: Jalgaon, mr: जळगाव, hi: जलगांव }
+        latitude: 21.0077
+        longitude: 75.5626
+      - id: raver
+        names: { en: Raver, mr: रावेर, hi: रावेर }
+        latitude: 21.2489
+        longitude: 76.0342
+      - id: yawal
+        names: { en: Yawal, mr: यावल, hi: यावल }
+        latitude: 21.1678
+        longitude: 75.6989
+      - id: bhusawal
+        names: { en: Bhusawal, mr: भुसावळ, hi: भुसावल }
+        latitude: 21.0436
+        longitude: 75.7849
+      - id: chopda
+        names: { en: Chopda, mr: चोपडा, hi: चोपडा }
+        latitude: 21.2464
+        longitude: 75.2974
+      - id: chalisgaon
+        names: { en: Chalisgaon, mr: चाळीसगाव, hi: चालीसगांव }
+        latitude: 20.4618
+        longitude: 75.0124
+      - id: jamner
+        names: { en: Jamner, mr: जामनेर, hi: जामनेर }
+        latitude: 20.8086
+        longitude: 75.7745
+      - id: pachora
+        names: { en: Pachora, mr: पाचोरा, hi: पाचोरा }
+        latitude: 20.6649
+        longitude: 75.3497
+
+  nashik:
+    names:
+      en: Nashik
+      mr: नाशिक
+      hi: नासिक
+    famous_crop: onion
+    kvk:
+      name: Krishi Vigyan Kendra, Malegaon / YCMOU Nashik
+      phone: "02554-250540"
+      location: Nashik
+    talukas:
+      - id: nashik
+        names: { en: Nashik, mr: नाशिक, hi: नासिक }
+        latitude: 19.9975
+        longitude: 73.7898
+      - id: niphad
+        names: { en: Niphad (Lasalgaon), mr: निफाड (लासलगाव), hi: निफाड (लासलगांव) }
+        latitude: 20.0757
+        longitude: 74.1091
+      - id: malegaon
+        names: { en: Malegaon, mr: मालेगाव, hi: मालेगांव }
+        latitude: 20.5579
+        longitude: 74.5089
+      - id: sinnar
+        names: { en: Sinnar, mr: सिन्नर, hi: सिन्नर }
+        latitude: 19.8453
+        longitude: 73.9985
+      - id: yeola
+        names: { en: Yeola, mr: येवला, hi: येवला }
+        latitude: 20.0422
+        longitude: 74.4893
+      - id: baglan
+        names: { en: Baglan (Satana), mr: बागलाण (सटाणा), hi: बागलाण (सटाणा) }
+        latitude: 20.5944
+        longitude: 74.2056
+      - id: kalwan
+        names: { en: Kalwan, mr: कळवण, hi: कलवण }
+        latitude: 20.4892
+        longitude: 74.0199
+      - id: chandwad
+        names: { en: Chandwad, mr: चांदवड, hi: चांदवड }
+        latitude: 20.3289
+        longitude: 74.2442

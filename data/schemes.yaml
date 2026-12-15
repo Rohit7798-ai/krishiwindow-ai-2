@@ -1,0 +1,72 @@
+schemes:
+  - id: pm-kisan
+    name: PM-KISAN Samman Nidhi
+    level: central
+    districts: [dhule, jalgaon, nashik]
+    crops: [cotton, banana, onion]
+    deadline: null
+    benefit_summary: "₹6,000/year in three ₹2,000 DBT installments to eligible landholding farmer families."
+    summary_en: "Direct income support of ₹6,000 per year in three equal installments directly to farmer bank accounts (e-KYC required)."
+    summary_mr: "पात्र शेतकरी कुटुंबांना दरवर्षी ₹6,000 थेट बँक खात्यात (तीन समान हप्त्यांत). ई-केवायसी आवश्यक."
+    summary_hi: "पात्र किसान परिवारों को प्रति वर्ष ₹6,000 तीन समान किस्तों में सीधे बैंक खाते में (ई-केवाईसी आवश्यक)।"
+    source_url: "https://pmkisan.gov.in/"
+
+  - id: pmfby-maharashtra
+    name: Pradhan Mantri Fasal Bima Yojana (PMFBY - Maharashtra)
+    level: central
+    districts: [dhule, jalgaon, nashik]
+    crops: [cotton, banana, onion]
+    deadline: "2026-07-31"
+    benefit_summary: "Crop insurance at 2% Kharif / 1.5% Rabi / 5% horticulture farmer premium against weather & yield loss."
+    summary_en: "Comprehensive crop insurance covering sowing failure, mid-season adversity, and post-harvest losses due to unseasonal rain."
+    summary_mr: "पेरणी न होणे, अवकाळी पाऊस व नैसर्गिक आपत्तींपासून पीक विमा संरक्षण (खरीप 2%, रब्बी 1.5%, फळपिके 5% हप्ता)."
+    summary_hi: "बुवाई विफलता, बेमौसम बारिश और प्राकृतिक आपदाओं से फसल बीमा सुरक्षा (खरीफ 2%, रबी 1.5%, बागवानी 5%)।"
+    source_url: "https://pmfby.gov.in/"
+
+  - id: pocra-mh
+    name: Nanaji Deshmukh Krishi Sanjeevani Prakalp (PoCRA)
+    level: state
+    districts: [dhule, jalgaon, nashik]
+    crops: [cotton, banana, onion]
+    deadline: "2026-09-30"
+    benefit_summary: "Up to 75–80% subsidy on drip irrigation, shade nets, farm ponds, and onion storage structures in climate-vulnerable villages."
+    summary_en: "Maharashtra climate-resilient agriculture project providing DBT subsidies for micro-irrigation, farm ponds, and onion chawl storage."
+    summary_mr: "ठिबक सिंचन, शेततळे, शेडनेट आणि कांदा चाळीसाठी 75–80% पर्यंत अनुदान (पोकरा प्रकल्प)."
+    summary_hi: "ड्रिप सिंचाई, खेत तालाब, शेडनेट और प्याज भंडारण चाळ के लिए 75–80% तक अनुदान (पोकरा परियोजना)।"
+    source_url: "https://mahapocra.gov.in/"
+
+  - id: mahadbt-drip-pmksy
+    name: MahaDBT Per Drop More Crop (Micro-Irrigation)
+    level: state
+    districts: [dhule, jalgaon, nashik]
+    crops: [cotton, banana, onion]
+    deadline: "2026-12-31"
+    benefit_summary: "45–55% subsidy (up to 80% with state top-up) for drip and sprinkler systems via MahaDBT."
+    summary_en: "Subsidy for drip fertigation and sprinkler sets, essential for Jalgaon banana and Nashik/Dhule cotton & onion."
+    summary_mr: "ठिबक व तुषार सिंचनासाठी महाडीबीटी पोर्टलद्वारे 45–55% (अतिरिक्त राज्य अनुदानासह 80% पर्यंत) अनुदान."
+    summary_hi: "महाडीबीटी पोर्टल के माध्यम से ड्रिप और स्प्रिंकलर सिंचाई पर 45–55% (राज्य टॉप-अप सहित 80% तक) अनुदान।"
+    source_url: "https://mahadbt.maharashtra.gov.in/"
+
+  - id: bhausaheb-fundkar-horticulture
+    name: Bhausaheb Fundkar Phalbag Lagvad Yojana
+    level: state
+    districts: [jalgaon, nashik, dhule]
+    crops: [banana]
+    deadline: "2026-08-31"
+    benefit_summary: "Up to 100% planting material and 3-year maintenance subsidy for horticulture & tissue-culture banana."
+    summary_en: "Maharashtra horticulture plantation subsidy supporting tissue-culture banana and perennial fruit crops across 3 years."
+    summary_mr: "टिश्यू कल्चर केळी व फळबाग लागवडीसाठी तीन वर्षांपर्यंत टप्प्याटप्प्याने अनुदान."
+    summary_hi: "टिश्यू कल्चर केला और बागवानी रोपण के लिए तीन वर्षों तक चरणबद्ध अनुदान।"
+    source_url: "https://mahadbt.maharashtra.gov.in/"
+
+  - id: mahadbt-onion-chawl
+    name: Rashtriya Krishi Vikas Yojana - Onion Storage (Kanda Chawl)
+    level: state
+    districts: [nashik, dhule]
+    crops: [onion]
+    deadline: "2026-10-31"
+    benefit_summary: "50% subsidy (up to ₹87,500 per 25 MT unit) for ventilated onion storage structures."
+    summary_en: "Capital subsidy for building ventilated Kanda Chawl storage structures to help Nashik & Dhule farmers avoid distress sales."
+    summary_mr: "नाशिक व धुळे जिल्ह्यातील शेतकऱ्यांसाठी कांदा चाळ उभारणीस 50% अनुदान (25 मे. टन युनिटसाठी ₹87,500 पर्यंत)."
+    summary_hi: "नाशिक और धुले के किसानों को प्याज भंडारण (कांदा चाळ) निर्माण के लिए 50% अनुदान (25 मीट्रिक टन पर ₹87,500 तक)।"
+    source_url: "https://mahadbt.maharashtra.gov.in/"

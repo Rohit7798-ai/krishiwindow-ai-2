@@ -1,0 +1,523 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import os
+import re
+from typing import Any, Optional
+import httpx
+
+from app.core.validation import TTLCache, validate_input_price_inr
+from app.engines.farm_context import _haversine_km
+from app.schemas.farm import ConfidenceLevel, CropId, DistrictId, TrustMetadata
+from app.schemas.phase2 import (
+    DiaryEstimateRequest,
+    DiaryEstimateResponse,
+    DiseaseCandidate,
+    DiseaseScanRequest,
+    DiseaseScanResponse,
+    InputCategory,
+    InputPriceItem,
+    InputPricesResponse,
+    MandiAdvisorItem,
+    MandiAdvisorResponse,
+    MonthlyPriceAverage,
+    SchemeItem,
+    SchemesResponse,
+    SellOrStoreAdvice,
+)
+
+_firecrawl_cache = TTLCache()
+
+MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_STOPWORDS = {
+    "the", "and", "for", "with", "are", "was", "were", "from", "have", "has",
+    "this", "that", "into", "near", "leaf", "leaves", "plant", "plants", "crop",
+}
+
+
+def _tokenize(text: str) -> set[str]:
+    return {t for t in re.findall(r"[a-z]{3,}", text.lower()) if t not in _STOPWORDS}
+
+
+def _confidence_level(score: float) -> ConfidenceLevel:
+    if score >= 0.7:
+        return "high"
+    if score >= 0.4:
+        return "medium"
+    return "low"
+
+
+def _district_fallback_coords(districts_cfg: dict[str, Any], district_id: str) -> tuple[float, float]:
+    taluka = districts_cfg[district_id]["talukas"][0]
+    return float(taluka["latitude"]), float(taluka["longitude"])
+
+
+async def _try_gemini_vision(
+    crop_cfg: dict[str, Any],
+    payload: DiseaseScanRequest,
+) -> Optional[list[tuple[str, float, list[str]]]]:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key or not payload.image_base64:
+        return None
+
+    b64_data = payload.image_base64.split(",", 1)[-1].strip()
+    if not b64_data:
+        return None
+
+    diseases_summary = [
+        {"id": d["id"], "name": d["names"]["en"], "symptoms": d["symptoms"]}
+        for d in crop_cfg.get("diseases", [])
+    ]
+    prompt = (
+        f"You are an agricultural plant pathology classifier for {crop_cfg['names']['en']}. "
+        "Match the image and farmer notes ONLY against these verified disease IDs: "
+        f"{json.dumps(diseases_summary)}. "
+        f"Farmer symptoms: {payload.symptoms_text or 'none'}; selected: {payload.selected_symptoms}. "
+        "Return strict JSON: {\"matches\": [{\"disease_id\": \"...\", \"confidence\": 0.0, \"matched_symptoms\": [\"...\"]}]}. "
+        "Never invent chemical dosages."
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    body = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {
+                        "inline_data": {
+                            "mime_type": payload.image_mime_type or "image/jpeg",
+                            "data": b64_data,
+                        }
+                    },
+                ]
+            }
+        ],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(url, json=body)
+            resp.raise_for_status()
+            data = resp.json()
+        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+        parsed = json.loads(raw_text)
+        valid_ids = {d["id"] for d in crop_cfg.get("diseases", [])}
+        results: list[tuple[str, float, list[str]]] = []
+        for m in parsed.get("matches", []):
+            did = m.get("disease_id")
+            if did in valid_ids:
+                conf = max(0.0, min(1.0, float(m.get("confidence", 0.5))))
+                results.append((did, conf, [str(s) for s in m.get("matched_symptoms", [])]))
+        return results or None
+    except Exception:
+        return None
+
+
+async def scan_crop_disease(
+    crop_cfg: dict[str, Any],
+    districts_cfg: dict[str, Any],
+    payload: DiseaseScanRequest,
+) -> DiseaseScanResponse:
+    diseases = crop_cfg.get("diseases", [])
+    disease_map = {d["id"]: d for d in diseases}
+    kvk = districts_cfg[payload.district]["kvk"]
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    vision_matches = await _try_gemini_vision(crop_cfg, payload)
+    scan_mode: str = "gemini_vision" if vision_matches else "deterministic_symptom"
+
+    scored: list[tuple[dict[str, Any], float, list[str]]] = []
+    if vision_matches:
+        seen: set[str] = set()
+        for did, conf, matched in vision_matches:
+            if did in disease_map and did not in seen:
+                scored.append((disease_map[did], conf, matched or disease_map[did]["symptoms"][:1]))
+                seen.add(did)
+        for d in diseases:
+            if d["id"] not in seen:
+                scored.append((d, 0.15, []))
+    else:
+        query_parts = [payload.symptoms_text or "", *payload.selected_symptoms]
+        query_tokens = _tokenize(" ".join(query_parts))
+        selected_lower = {s.strip().lower() for s in payload.selected_symptoms if s.strip()}
+
+        for d in diseases:
+            matched_symptoms: list[str] = []
+            symptom_tokens: set[str] = set()
+            for sym in d.get("symptoms", []):
+                sym_toks = _tokenize(sym)
+                symptom_tokens |= sym_toks
+                if sym.lower() in selected_lower or (query_tokens and len(query_tokens & sym_toks) >= 1):
+                    matched_symptoms.append(sym)
+            name_tokens = _tokenize(" ".join(d.get("names", {}).values()))
+            all_target_tokens = symptom_tokens | name_tokens
+
+            if not query_tokens:
+                score = 0.25
+            else:
+                overlap = len(query_tokens & all_target_tokens)
+                denom = max(1, min(len(query_tokens), 6))
+                score = min(0.95, round(0.15 + 0.8 * (overlap / denom), 2))
+                if not matched_symptoms and overlap == 0:
+                    score = 0.15
+            scored.append((d, score, matched_symptoms))
+        scored.sort(key=lambda item: item[1], reverse=True)
+
+    top_candidates = scored[:3]
+    candidates = [
+        DiseaseCandidate(
+            disease_id=d["id"],
+            names=d["names"],
+            confidence_score=round(score, 2),
+            confidence_level=_confidence_level(score),
+            matched_symptoms=matched or d["symptoms"][:1],
+            follow_up_questions=d.get("follow_up_questions", []),
+            treatment_steps=d.get("treatment_steps", []),
+            source=d.get("source", crop_cfg["source_reference"]),
+            do_not_prescribe_dosage_via_ai=True,
+        )
+        for d, score, matched in top_candidates
+    ]
+
+    top_score = candidates[0].confidence_score if candidates else 0.0
+    requires_kvk = top_score < 0.5
+    all_questions: list[str] = []
+    for c in candidates:
+        for q in c.follow_up_questions:
+            if q not in all_questions:
+                all_questions.append(q)
+
+    return DiseaseScanResponse(
+        crop_id=payload.crop_id,
+        district=payload.district,
+        scan_mode=scan_mode,  # type: ignore[arg-type]
+        candidates=candidates,
+        follow_up_questions=all_questions[:4],
+        requires_kvk_referral=requires_kvk,
+        kvk_referral=kvk,
+        trust=TrustMetadata(
+            data_used=[
+                f"crop={payload.crop_id}",
+                f"scan_mode={scan_mode}",
+                f"top_confidence={top_score}",
+            ],
+            source=f"{crop_cfg['source_reference']} + {'Gemini Vision' if scan_mode == 'gemini_vision' else 'Deterministic Symptom Matcher'}",
+            freshness=now_iso,
+            confidence=_confidence_level(top_score),
+            note="Treatment steps come strictly from verified ICAR/MPKV tables; AI never invents chemical dosages.",
+        ),
+    )
+
+
+async def _fetch_firecrawl_input_overrides(district: str) -> tuple[dict[str, float], bool]:
+    cache_key = f"firecrawl:inputs:{district}"
+    cached = _firecrawl_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    api_key = os.getenv("FIRECRAWL_API_KEY", "").strip()
+    if not api_key:
+        return {}, False
+
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            resp = await client.post(
+                "https://api.firecrawl.dev/v2/search",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={"query": f"non subsidized NPK 19:19:19 fertilizer price {district} Maharashtra", "limit": 2},
+            )
+            resp.raise_for_status()
+        # ponytail: Firecrawl search returns unstructured snippets; only mark firecrawl_live=True when actual price overrides are parsed.
+        _firecrawl_cache.set(cache_key, ({}, False), ttl_seconds=3600)
+        return {}, False
+    except Exception:
+        return {}, False
+
+
+async def compare_input_prices(
+    inputs_cfg: dict[str, Any],
+    districts_cfg: dict[str, Any],
+    district: DistrictId,
+    area_acres: float,
+    category: Optional[InputCategory] = None,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+) -> InputPricesResponse:
+    farm_lat, farm_lon = (
+        (lat, lon) if (lat is not None and lon is not None) else _district_fallback_coords(districts_cfg, district)
+    )
+    overrides, firecrawl_live = await _fetch_firecrawl_input_overrides(district)
+
+    dealers = {d["id"]: d for d in inputs_cfg["dealers"]}
+    district_dealers = [d for d in inputs_cfg["dealers"] if d["district"] == district] or inputs_cfg["dealers"]
+
+    items: list[InputPriceItem] = []
+    for prod in inputs_cfg["products"]:
+        if category is not None and prod["category"] != category:
+            continue
+        rec_units = round(float(prod["recommended_units_per_acre"]) * area_acres, 2)
+        for dealer in district_dealers:
+            did = dealer["id"]
+            if did not in prod["prices_by_dealer"]:
+                continue
+            raw_price = overrides.get(f"{prod['id']}:{did}", float(prod["prices_by_dealer"][did]))
+            ok, _ = validate_input_price_inr(prod["category"], raw_price)
+            if not ok:
+                raw_price = float(prod["prices_by_dealer"][did])
+                source: str = "reference_catalog"
+            else:
+                source = "firecrawl_live" if f"{prod['id']}:{did}" in overrides else "reference_catalog"
+
+            dist_km = round(_haversine_km(farm_lat, farm_lon, float(dealer["latitude"]), float(dealer["longitude"])), 1)
+            total_cost = round(raw_price * rec_units, 2)
+            items.append(
+                InputPriceItem(
+                    product_id=prod["id"],
+                    product_name=prod["name"],
+                    category=prod["category"],
+                    unit=prod["unit"],
+                    dealer_id=did,
+                    dealer_name=dealer["name"],
+                    dealer_district=dealer["district"],
+                    dealer_taluka=dealer["taluka"],
+                    dealer_phone=dealer["phone"],
+                    distance_km=dist_km,
+                    unit_price_inr=round(raw_price, 2),
+                    recommended_units=rec_units,
+                    total_cost_inr=total_cost,
+                    price_source=source,  # type: ignore[arg-type]
+                )
+            )
+
+    items.sort(key=lambda x: (x.distance_km, x.total_cost_inr))
+    return InputPricesResponse(
+        district=district,
+        area_acres=round(area_acres, 4),
+        category=category,
+        firecrawl_live=firecrawl_live,
+        items=items,
+        trust=TrustMetadata(
+            data_used=[
+                f"district={district}",
+                f"area_acres={round(area_acres, 4)}",
+                f"dealer_count={len(district_dealers)}",
+                f"firecrawl_live={firecrawl_live}",
+            ],
+            source="Local Agro-Dealer Reference Catalog" + (" + Firecrawl Live Check" if firecrawl_live else ""),
+            freshness=datetime.now(timezone.utc).isoformat(),
+            confidence="high" if dealers else "medium",
+            note="Ranked by nearest dealer distance and total area-scaled cost. All prices validated against sanity bounds.",
+        ),
+    )
+
+
+def build_mandi_advisor(
+    crop_cfg: dict[str, Any],
+    districts_cfg: dict[str, Any],
+    mandi_history_cfg: dict[str, Any],
+    crop_id: CropId,
+    district: DistrictId,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+    month: Optional[int] = None,
+    quantity_qtl: float = 10.0,
+) -> MandiAdvisorResponse:
+    farm_lat, farm_lon = (
+        (lat, lon) if (lat is not None and lon is not None) else _district_fallback_coords(districts_cfg, district)
+    )
+    current_prices: dict[str, float] = mandi_history_cfg["current_mandi_prices"][crop_id]
+    mandi_items: list[MandiAdvisorItem] = []
+
+    for m in crop_cfg.get("mandis", []):
+        dist_km = round(_haversine_km(farm_lat, farm_lon, float(m["latitude"]), float(m["longitude"])), 1)
+        transport = max(40.0, round(dist_km * 2.5, 2))
+        modal = float(current_prices.get(m["name"], 2000.0))
+        net_price = round(modal - transport, 2)
+        mandi_items.append(
+            MandiAdvisorItem(
+                name=m["name"],
+                district=m["district"],
+                distance_km=dist_km,
+                modal_price_per_qtl_inr=round(modal, 2),
+                transport_cost_per_qtl_inr=transport,
+                net_price_per_qtl_inr=net_price,
+                est_net_revenue_inr=round(net_price * quantity_qtl, 2),
+            )
+        )
+
+    mandi_items.sort(key=lambda x: x.net_price_per_qtl_inr, reverse=True)
+    best_mandi = mandi_items[0]
+
+    curr_month = month or datetime.now(timezone.utc).month
+    monthly_raw: list[float] = [
+        float(v) for v in mandi_history_cfg["monthly_averages"][crop_id][district]
+    ]
+    monthly_averages = [
+        MonthlyPriceAverage(month=idx + 1, month_label=MONTH_LABELS[idx], avg_modal_price_inr=val)
+        for idx, val in enumerate(monthly_raw)
+    ]
+
+    curr_avg = monthly_raw[curr_month - 1]
+    next_month_idx = curr_month % 12
+    next_avg = monthly_raw[next_month_idx]
+    peak_val = max(monthly_raw)
+    peak_month = monthly_raw.index(peak_val) + 1
+    pct_change = round(((next_avg - curr_avg) / curr_avg) * 100.0, 1)
+
+    if crop_id == "banana":
+        # Banana is perishable once harvested; only hold if still on plant and next month rises >= 6%
+        if pct_change >= 6.0:
+            rec = "PARTIAL_SELL"
+            rationale = (
+                f"Historical {district.title()} banana averages rise {pct_change:+.1f}% next month "
+                f"(₹{curr_avg:.0f} → ₹{next_avg:.0f}/qtl), but banana is perishable; stagger harvesting where possible."
+            )
+        else:
+            rec = "SELL"
+            rationale = (
+                f"Current best net price is ₹{best_mandi.net_price_per_qtl_inr:.0f}/qtl at {best_mandi.name}. "
+                f"Seasonal average next month is ₹{next_avg:.0f}/qtl ({pct_change:+.1f}%); sell promptly to avoid ripening loss."
+            )
+    elif pct_change >= 8.0:
+        rec = "HOLD"
+        rationale = (
+            f"Historical seasonal average rises {pct_change:+.1f}% next month (₹{curr_avg:.0f} → ₹{next_avg:.0f}/qtl), "
+            f"peaking in {MONTH_LABELS[peak_month - 1]} at ₹{peak_val:.0f}/qtl. Store in dry/ventilated conditions if feasible."
+        )
+    elif pct_change >= 3.0:
+        rec = "PARTIAL_SELL"
+        rationale = (
+            f"Moderate seasonal upside ({pct_change:+.1f}%) next month toward {MONTH_LABELS[peak_month - 1]} peak "
+            f"(₹{peak_val:.0f}/qtl). Sell 50% at {best_mandi.name} (₹{best_mandi.net_price_per_qtl_inr:.0f}/qtl net) to cover cash needs."
+        )
+    else:
+        rec = "SELL"
+        rationale = (
+            f"Current {best_mandi.name} net price (₹{best_mandi.net_price_per_qtl_inr:.0f}/qtl after ₹{best_mandi.transport_cost_per_qtl_inr:.0f}/qtl transport) "
+            f"is favorable versus next month's seasonal average (₹{next_avg:.0f}/qtl, {pct_change:+.1f}%)."
+        )
+
+    return MandiAdvisorResponse(
+        crop_id=crop_id,
+        district=district,
+        quantity_qtl=quantity_qtl,
+        best_mandi=best_mandi,
+        mandis=mandi_items,
+        sell_or_store=SellOrStoreAdvice(
+            recommendation=rec,  # type: ignore[arg-type]
+            current_month=curr_month,
+            current_month_avg_inr=curr_avg,
+            next_month_avg_inr=next_avg,
+            peak_month=peak_month,
+            peak_month_label=MONTH_LABELS[peak_month - 1],
+            peak_month_avg_inr=peak_val,
+            expected_price_change_pct=pct_change,
+            rationale=rationale,
+            monthly_averages=monthly_averages,
+        ),
+        trust=TrustMetadata(
+            data_used=[
+                f"crop={crop_id}",
+                f"district={district}",
+                f"coords=({round(farm_lat, 4)}, {round(farm_lon, 4)})",
+                f"month={curr_month}",
+            ],
+            source="APMC Reference Directory + Agmarknet/MSAMB 5-Year Seasonal Averages",
+            freshness=datetime.now(timezone.utc).isoformat(),
+            confidence="high",
+            note="Net price = Modal price minus ₹2.5/km/qtl transport (min ₹40/qtl).",
+        ),
+    )
+
+
+def estimate_farm_diary(payload: DiaryEstimateRequest) -> DiaryEstimateResponse:
+    cost_by_cat: dict[str, float] = {}
+    total_cost = 0.0
+    recorded_rev = 0.0
+
+    for entry in payload.entries:
+        total_cost += entry.cost_inr
+        recorded_rev += entry.revenue_inr
+        cost_by_cat[entry.category] = round(cost_by_cat.get(entry.category, 0.0) + entry.cost_inr, 2)
+
+    total_cost = round(total_cost, 2)
+    recorded_rev = round(recorded_rev, 2)
+    cost_per_acre = round(total_cost / payload.area_acres, 2)
+
+    if payload.expected_yield_qtl is not None and payload.expected_price_per_qtl_inr is not None:
+        expected_rev = round(payload.expected_yield_qtl * payload.expected_price_per_qtl_inr, 2)
+    else:
+        expected_rev = recorded_rev
+
+    expected_profit = round(expected_rev - total_cost, 2)
+    profit_per_acre = round(expected_profit / payload.area_acres, 2)
+
+    return DiaryEstimateResponse(
+        crop_id=payload.crop_id,
+        area_acres=round(payload.area_acres, 4),
+        entry_count=len(payload.entries),
+        total_cost_inr=total_cost,
+        cost_per_acre_inr=cost_per_acre,
+        recorded_revenue_inr=recorded_rev,
+        expected_revenue_inr=expected_rev,
+        expected_profit_inr=expected_profit,
+        expected_profit_per_acre_inr=profit_per_acre,
+        cost_by_category=cost_by_cat,
+        trust=TrustMetadata(
+            data_used=[
+                f"entries={len(payload.entries)}",
+                f"area_acres={round(payload.area_acres, 4)}",
+                f"crop={payload.crop_id}",
+            ],
+            source="Deterministic Farm Diary Accounting Engine",
+            freshness=datetime.now(timezone.utc).isoformat(),
+            confidence="high",
+            note="All totals, cost/acre, and profit/acre are computed deterministically from your diary entries.",
+        ),
+    )
+
+
+def filter_schemes(
+    schemes_cfg: list[dict[str, Any]],
+    district: Optional[DistrictId] = None,
+    crop_id: Optional[CropId] = None,
+) -> SchemesResponse:
+    matched: list[SchemeItem] = []
+    for s in schemes_cfg:
+        if district is not None and district not in s.get("districts", []):
+            continue
+        if crop_id is not None and crop_id not in s.get("crops", []):
+            continue
+        matched.append(
+            SchemeItem(
+                id=s["id"],
+                name=s["name"],
+                level=s["level"],
+                districts=s["districts"],
+                crops=s["crops"],
+                deadline=s.get("deadline"),
+                benefit_summary=s["benefit_summary"],
+                summary_en=s["summary_en"],
+                summary_mr=s["summary_mr"],
+                summary_hi=s["summary_hi"],
+                source_url=s["source_url"],
+            )
+        )
+
+    return SchemesResponse(
+        district=district,
+        crop_id=crop_id,
+        total=len(matched),
+        schemes=matched,
+        trust=TrustMetadata(
+            data_used=[
+                f"district={district or 'all'}",
+                f"crop_id={crop_id or 'all'}",
+                f"matched={len(matched)}",
+            ],
+            source="MahaDBT / PoCRA / PM-KISAN / PMFBY Official Portals",
+            freshness=datetime.now(timezone.utc).isoformat(),
+            confidence="high",
+            note="Verify exact village eligibility and document deadlines on MahaDBT / PMFBY portals.",
+        ),
+    )

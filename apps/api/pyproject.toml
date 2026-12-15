@@ -1,0 +1,20 @@
+[project]
+name = "krishiwindow-api"
+version = "0.1.0"
+description = "KrishiWindow AI 2.0 deterministic agricultural decision-support API"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "httpx>=0.27.2",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

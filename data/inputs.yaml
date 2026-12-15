@@ -1,0 +1,135 @@
+dealers:
+  - id: dhule_krishi_seva
+    name: Dhule Krishi Seva Kendra
+    district: dhule
+    taluka: dhule
+    latitude: 20.9042
+    longitude: 74.7749
+    phone: "02562-234110"
+  - id: shirpur_agro_mart
+    name: Shirpur Agro Inputs Mart
+    district: dhule
+    taluka: shirpur
+    latitude: 21.3489
+    longitude: 74.8806
+    phone: "02563-255412"
+  - id: jalgaon_kisan_bazaar
+    name: Jalgaon Kisan Agro Bazaar
+    district: jalgaon
+    taluka: jalgaon
+    latitude: 21.0077
+    longitude: 75.5626
+    phone: "0257-2223890"
+  - id: raver_drip_inputs
+    name: Raver Drip & Fertigation Kendra
+    district: jalgaon
+    taluka: raver
+    latitude: 21.2489
+    longitude: 76.0342
+    phone: "02584-250221"
+  - id: lasalgaon_agro_center
+    name: Lasalgaon Agro Inputs Center
+    district: nashik
+    taluka: niphad
+    latitude: 20.1449
+    longitude: 74.2367
+    phone: "02550-266340"
+  - id: nashik_sahyadri_inputs
+    name: Nashik Sahyadri Krishi Kendra
+    district: nashik
+    taluka: nashik
+    latitude: 19.9975
+    longitude: 73.7898
+    phone: "0253-2314590"
+
+products:
+  - id: npk_19_19_19_ws
+    name: "19:19:19 Water-Soluble NPK (25 kg)"
+    category: water_soluble
+    unit: "25 kg bag"
+    recommended_units_per_acre: 1.0
+    prices_by_dealer:
+      dhule_krishi_seva: 2450
+      shirpur_agro_mart: 2490
+      jalgaon_kisan_bazaar: 2420
+      raver_drip_inputs: 2400
+      lasalgaon_agro_center: 2440
+      nashik_sahyadri_inputs: 2460
+
+  - id: npk_12_61_0_ws
+    name: "12:61:00 Mono Ammonium Phosphate WS (25 kg)"
+    category: water_soluble
+    unit: "25 kg bag"
+    recommended_units_per_acre: 0.8
+    prices_by_dealer:
+      dhule_krishi_seva: 2650
+      shirpur_agro_mart: 2680
+      jalgaon_kisan_bazaar: 2610
+      raver_drip_inputs: 2590
+      lasalgaon_agro_center: 2625
+      nashik_sahyadri_inputs: 2640
+
+  - id: complex_10_26_26
+    name: "NPK 10:26:26 Complex (50 kg)"
+    category: complex_npk
+    unit: "50 kg bag"
+    recommended_units_per_acre: 1.5
+    prices_by_dealer:
+      dhule_krishi_seva: 1470
+      shirpur_agro_mart: 1485
+      jalgaon_kisan_bazaar: 1465
+      raver_drip_inputs: 1475
+      lasalgaon_agro_center: 1460
+      nashik_sahyadri_inputs: 1470
+
+  - id: complex_12_32_16
+    name: "NPK 12:32:16 Complex (50 kg)"
+    category: complex_npk
+    unit: "50 kg bag"
+    recommended_units_per_acre: 1.5
+    prices_by_dealer:
+      dhule_krishi_seva: 1480
+      shirpur_agro_mart: 1495
+      jalgaon_kisan_bazaar: 1470
+      raver_drip_inputs: 1485
+      lasalgaon_agro_center: 1465
+      nashik_sahyadri_inputs: 1475
+
+  - id: micro_chelated_zinc_mix
+    name: "Chelated Micronutrient Mix (Zn+Fe+B, 1 kg)"
+    category: micronutrient
+    unit: "1 kg pack"
+    recommended_units_per_acre: 1.0
+    prices_by_dealer:
+      dhule_krishi_seva: 540
+      shirpur_agro_mart: 560
+      jalgaon_kisan_bazaar: 525
+      raver_drip_inputs: 530
+      lasalgaon_agro_center: 520
+      nashik_sahyadri_inputs: 535
+
+  - id: bio_trichoderma_viride
+    name: "Trichoderma viride Bio-Fungicide (1 kg)"
+    category: bio_fertilizer
+    unit: "1 kg pack"
+    recommended_units_per_acre: 2.0
+    prices_by_dealer:
+      dhule_krishi_seva: 220
+      shirpur_agro_mart: 230
+      jalgaon_kisan_bazaar: 210
+      raver_drip_inputs: 205
+      lasalgaon_agro_center: 215
+      nashik_sahyadri_inputs: 225
+
+  - id: pest_neem_azadirachtin
+    name: "Azadirachtin 1500 ppm Neem Oil (1 L)"
+    category: pesticide
+    unit: "1 L bottle"
+    recommended_units_per_acre: 1.0
+    prices_by_dealer:
+      dhule_krishi_seva: 680
+      shirpur_agro_mart: 700
+      jalgaon_kisan_bazaar: 670
+      raver_drip_inputs: 685
+      lasalgaon_agro_center: 660
+      nashik_sahyadri_inputs: 675

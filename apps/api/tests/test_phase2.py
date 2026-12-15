@@ -1,0 +1,152 @@
+from fastapi.testclient import TestClient
+
+from app.core.validation import validate_input_price_inr
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_disease_scan_deterministic_symptom_match_and_kvk_referral(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    # Strong symptom match for Onion Purple Blotch
+    resp = client.post(
+        "/api/v1/disease/scan",
+        json={
+            "crop_id": "onion",
+            "district": "nashik",
+            "symptoms_text": "purplish-brown lesions with yellow margins and tip dieback",
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["scan_mode"] == "deterministic_symptom"
+    assert len(data["candidates"]) >= 2
+    top = data["candidates"][0]
+    assert top["disease_id"] == "purple_blotch"
+    assert top["do_not_prescribe_dosage_via_ai"] is True
+    assert len(top["treatment_steps"]) >= 1
+    assert data["trust"]["confidence"] in ("high", "medium", "low")
+
+    # Vague input -> low confidence triggers KVK referral
+    low_resp = client.post(
+        "/api/v1/disease/scan",
+        json={
+            "crop_id": "cotton",
+            "district": "dhule",
+            "symptoms_text": "looks weak",
+        },
+    )
+    assert low_resp.status_code == 200
+    low_data = low_resp.json()
+    assert low_data["requires_kvk_referral"] is True
+    assert "Dhule" in low_data["kvk_referral"]["name"]
+
+
+def test_input_prices_comparison_and_validation_bounds(monkeypatch):
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+    resp = client.get(
+        "/api/v1/inputs/prices",
+        params={"district": "jalgaon", "area_acres": 2.5, "category": "water_soluble"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["district"] == "jalgaon"
+    assert data["area_acres"] == 2.5
+    assert data["firecrawl_live"] is False
+    assert len(data["items"]) >= 2
+    for item in data["items"]:
+        assert item["category"] == "water_soluble"
+        assert item["total_cost_inr"] == round(item["unit_price_inr"] * item["recommended_units"], 2)
+
+    # Verify ranking is by nearest dealer distance then total cost
+    distances = [i["distance_km"] for i in data["items"]]
+    assert distances == sorted(distances)
+
+    # Validation bounds check
+    ok, _ = validate_input_price_inr("complex_npk", 1470.0)
+    assert ok is True
+    bad, reason = validate_input_price_inr("complex_npk", 99999.0)
+    assert bad is False
+    assert "sanity bounds" in (reason or "")
+
+
+def test_mandi_advisor_best_mandi_and_sell_or_store():
+    # Lasalgaon coordinates (Niphad, Nashik) during July (month=7) when onion prices rise toward Oct
+    resp = client.get(
+        "/api/v1/mandi/advisor",
+        params={
+            "crop_id": "onion",
+            "district": "nashik",
+            "lat": 20.14,
+            "lon": 74.23,
+            "month": 7,
+            "quantity_qtl": 20,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["best_mandi"]["name"] == "Lasalgaon APMC"
+    assert data["best_mandi"]["net_price_per_qtl_inr"] == round(
+        data["best_mandi"]["modal_price_per_qtl_inr"] - data["best_mandi"]["transport_cost_per_qtl_inr"], 2
+    )
+    assert data["sell_or_store"]["recommendation"] in ("HOLD", "PARTIAL_SELL", "SELL")
+    assert data["sell_or_store"]["recommendation"] == "HOLD"
+    assert len(data["sell_or_store"]["monthly_averages"]) == 12
+
+
+def test_diary_estimate_computes_cost_and_profit_per_acre():
+    resp = client.post(
+        "/api/v1/diary/estimate",
+        json={
+            "crop_id": "cotton",
+            "area_acres": 2.0,
+            "entries": [
+                {"log_date": "2026-06-15", "category": "seed", "item_name": "Bt Cotton Seed", "cost_inr": 3200},
+                {"log_date": "2026-07-05", "category": "fertilizer", "item_name": "10:26:26 Complex", "cost_inr": 4400},
+                {"log_date": "2026-08-10", "category": "labor", "item_name": "Weeding", "cost_inr": 2400},
+            ],
+            "expected_yield_qtl": 14.0,
+            "expected_price_per_qtl_inr": 7000.0,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_cost_inr"] == 10000.0
+    assert data["cost_per_acre_inr"] == 5000.0
+    assert data["expected_revenue_inr"] == 98000.0
+    assert data["expected_profit_inr"] == 88000.0
+    assert data["expected_profit_per_acre_inr"] == 44000.0
+    assert data["cost_by_category"]["seed"] == 3200.0
+
+
+def test_schemes_filtering_by_district_and_crop():
+    resp = client.get("/api/v1/schemes", params={"district": "jalgaon", "crop_id": "banana"})
+    assert resp.status_code == 200
+    data = resp.json()
+    ids = {s["id"] for s in data["schemes"]}
+    assert "pm-kisan" in ids
+    assert "pmfby-maharashtra" in ids
+    assert "bhausaheb-fundkar-horticulture" in ids
+    assert "mahadbt-onion-chawl" not in ids
+    for s in data["schemes"]:
+        assert s["summary_en"] and s["summary_mr"] and s["summary_hi"]
+
+
+def test_farm_context_no_soil_health_card_wording():
+    resp = client.post(
+        "/api/v1/farm/context",
+        json={
+            "district": "nashik",
+            "taluka": "niphad",
+            "crop_id": "onion",
+            "area_value": 2,
+            "area_unit": "acre",
+        },
+    )
+    assert resp.status_code == 200
+    fert = resp.json()["fertilizer"]
+    assert "soil health card" not in fert["note"].lower()
+    assert "soil health card" not in (fert["trust"].get("note") or "").lower()
+    assert "soil_health_card=missing" not in fert["trust"]["data_used"]

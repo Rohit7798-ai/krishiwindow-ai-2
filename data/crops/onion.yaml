@@ -1,0 +1,178 @@
+crop_id: onion
+names:
+  en: Onion
+  mr: कांदा
+  hi: प्याज
+primary_district: nashik
+source_reference: ICAR-DOGR Rajgurunagar & MPKV Rahuri Onion Package of Practices
+total_duration_days: 120
+
+stages:
+  - id: transplanting_establishment
+    names: { en: Transplanting & Establishment, mr: पुनर्लागवड व स्थापना, hi: रोपाई व स्थापना }
+    day_start: 0
+    day_end: 25
+    weather_thresholds:
+      max_temp_c: 36
+      rain_alert_mm_72h: 35
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Basal dose at transplanting (deterministic stage-based NPK per acre)
+      note_i18n:
+        en: Basal dose at transplanting (deterministic stage-based NPK per acre)
+        mr: पुनर्लागवडीवेळचा बेसल डोस (प्रति एकर NPK मात्रा)
+        hi: रोपाई के समय बेसल खुराक (प्रति एकड़ NPK मात्रा)
+      nitrogen_kg: 22
+      phosphorus_kg: 20
+      potassium_kg: 20
+    actions:
+      - Maintain shallow, frequent irrigation; avoid standing water if >35 mm rain is forecast.
+      - Keep beds weed-free during the first 25 days.
+    actions_i18n:
+      en:
+        - Maintain shallow, frequent irrigation; avoid standing water if >35 mm rain is forecast.
+        - Keep beds weed-free during the first 25 days.
+      mr:
+        - हलके व नियमित पाणी द्या; ३५ मिमी पेक्षा जास्त पाऊस अपेक्षित असल्यास पाणी साचू देऊ नका.
+        - सुरुवातीच्या २५ दिवसांत वाफे तणमुक्त ठेवा.
+      hi:
+        - हल्की और नियमित सिंचाई करें; 35 मिमी से अधिक बारिश के पूर्वानुमान में पानी न रुकने दें।
+        - शुरुआती 25 दिनों तक क्यारियों को खरपतवार से मुक्त रखें।
+
+  - id: vegetative_leaf_growth
+    names: { en: Vegetative Leaf Growth, mr: पात वाढ अवस्था, hi: पत्तियों की वृद्धि }
+    day_start: 26
+    day_end: 55
+    weather_thresholds:
+      max_temp_c: 36
+      rain_alert_mm_72h: 30
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Top-dressing split at 30 and 45 DAT
+      note_i18n:
+        en: Top-dressing split at 30 and 45 DAT
+        mr: लागवडीनंतर ३० व ४५ दिवसांनी नत्र खत हप्ते
+        hi: रोपाई के 30 और 45 दिन बाद नाइट्रोजन की खुराक
+      nitrogen_kg: 22
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - Inspect tubular leaves for silvery thrips streaks, especially in dry warm weather.
+      - Spray only when wind < 15 km/h and no rain is forecast for 24h.
+    actions_i18n:
+      en:
+        - Inspect tubular leaves for silvery thrips streaks, especially in dry warm weather.
+        - Spray only when wind < 15 km/h and no rain is forecast for 24h.
+      mr:
+        - कोरड्या व उष्ण हवामानात पातीवर थ्रिप्सचे पांढरे चट्टे तपासा.
+        - वारा १५ किमी/तास पेक्षा कमी व २४ तास पाऊस नसतानाच फवारणी करा.
+      hi:
+        - सूखे और गर्म मौसम में पत्तियों पर थ्रिप्स के सफेद धब्बे जांचें।
+        - हवा < 15 किमी/घंटा और 24 घंटे बारिश न होने पर ही छिड़काव करें।
+
+  - id: bulb_initiation_development
+    names: { en: Bulb Initiation & Development, mr: कांदा पोसणे व आकार घेणे, hi: कंद बनना व विकास }
+    day_start: 56
+    day_end: 95
+    weather_thresholds:
+      max_temp_c: 37
+      rain_alert_mm_72h: 25
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Potash & sulphur support bulb firmness and storage life
+      note_i18n:
+        en: Potash & sulphur support bulb firmness and storage life
+        mr: कांद्याचा टिकाऊपणा व टणकपणासाठी पालाश व गंधक
+        hi: प्याज की मजबूती और भंडारण क्षमता के लिए पोटाश व सल्फर
+      nitrogen_kg: 0
+      phosphorus_kg: 0
+      potassium_kg: 10
+    actions:
+      - Avoid late nitrogen application after 60 DAT as it reduces storage life and causes thick necks.
+      - Watch for purple blotch lesions after humid/rainy spells.
+    actions_i18n:
+      en:
+        - Avoid late nitrogen application after 60 DAT as it reduces storage life and causes thick necks.
+        - Watch for purple blotch lesions after humid/rainy spells.
+      mr:
+        - ६० दिवसांनंतर नत्र खत देणे टाळा, अन्यथा कांद्याची मान जाड होते व साठवण क्षमता घटते.
+        - दमट किंवा पावसाळी हवामानानंतर जांभळ्या करप्याची लक्षणे तपासा.
+      hi:
+        - 60 दिन बाद नाइट्रोजन न दें, इससे गर्दन मोटी होती है और भंडारण क्षमता घटती है।
+        - नमी या बारिश के बाद बैंगनी धब्बा रोग के लक्षण जांचें।
+
+  - id: neck_fall_harvest_curing
+    names: { en: "Neck Fall, Harvest & Curing", mr: "मान मोडणे, काढणी व सुकवणे", hi: "गर्दन गिरना, कटाई व सुखाना" }
+    day_start: 96
+    day_end: 120
+    weather_thresholds:
+      max_temp_c: 40
+      rain_alert_mm_72h: 5
+      spray_max_wind_kmh: 15
+    fertilizer_per_acre:
+      note: Stop irrigation 10–15 days before harvest
+      note_i18n:
+        en: Stop irrigation 10–15 days before harvest
+        mr: काढणीपूर्वी १०–१५ दिवस पाणी देणे बंद करा
+        hi: कटाई से 10–15 दिन पहले सिंचाई बंद करें
+      nitrogen_kg: 0
+      phosphorus_kg: 0
+      potassium_kg: 0
+    actions:
+      - "CRITICAL: If rain (>5 mm in 72h) is forecast near harvest/curing, cover harvested bulbs in shaded ventilated sheds immediately to prevent rot."
+      - Cure bulbs with tops for 10–15 days in shade before grading and storage.
+    actions_i18n:
+      en:
+        - "CRITICAL: If rain (>5 mm in 72h) is forecast near harvest/curing, cover harvested bulbs in shaded ventilated sheds immediately to prevent rot."
+        - Cure bulbs with tops for 10–15 days in shade before grading and storage.
+      mr:
+        - "महत्त्वाचे: काढणीदरम्यान ७२ तासांत पाऊस (>५ मिमी) अपेक्षित असल्यास कांदा सडू नये म्हणून तात्काळ सावलीत व हवेशीर शेडमध्ये झाका."
+        - प्रतवारी व साठवणुकीपूर्वी पातीसह कांदा १०–१५ दिवस सावलीत सुकवा.
+      hi:
+        - "महत्वपूर्ण: कटाई के समय 72 घंटों में बारिश (>5 मिमी) के पूर्वानुमान पर प्याज को सड़ने से बचाने के लिए तुरंत छायादार हवादार शेड में ढकें।"
+        - ग्रेडिंग और भंडारण से पहले पत्तियों सहित प्याज को 10–15 दिन छाया में सुखाएं।
+
+diseases:
+  - id: purple_blotch
+    names: { en: Purple Blotch (Alternaria), mr: जांभळा करपा, hi: बैंगनी धब्बा रोग }
+    symptoms:
+      - Small white sunken spots enlarging into purplish-brown lesions with yellow margins
+      - Tip dieback and broken leaves in humid weather
+    follow_up_questions:
+      - Do the lesions have a purplish center with a yellow ring around them?
+      - Was there fog, dew, or light rain in the last 3–5 days?
+    treatment_steps:
+      - Stop overhead irrigation and improve field drainage.
+      - Remove heavily blighted leaves if localized.
+      - Consult local KVK / ICAR-DOGR advisory for recommended fungicide rotation.
+    source: ICAR-DOGR & MPKV Rahuri Onion Advisory
+    do_not_prescribe_dosage_via_ai: true
+
+  - id: onion_thrips
+    names: { en: Onion Thrips, mr: कांद्यावरील फुलकिडे (थ्रिप्स), hi: प्याज का थ्रिप्स }
+    symptoms:
+      - Silvery-white blotches or streaks on leaves
+      - Curling/twisting of young central leaves and stunted bulb growth
+    follow_up_questions:
+      - Do leaves look silvery or twisted near the base?
+      - Has the weather been dry and warm?
+    treatment_steps:
+      - Install blue sticky traps at 6–8/acre and plant 2 rows of maize as a barrier crop around the plot.
+      - Avoid spraying during high wind (>15 km/h).
+      - Contact local KVK for threshold-based spray guidance.
+    source: ICAR-DOGR Pest Management Guide
+    do_not_prescribe_dosage_via_ai: true
+
+mandis:
+  - name: Lasalgaon APMC
+    district: nashik
+    latitude: 20.1449
+    longitude: 74.2367
+  - name: Pimpalgaon Baswant APMC
+    district: nashik
+    latitude: 20.1683
+    longitude: 73.9875
+  - name: Nashik APMC
+    district: nashik
+    latitude: 19.9975
+    longitude: 73.7898

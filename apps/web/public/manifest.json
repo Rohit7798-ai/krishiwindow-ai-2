@@ -1,0 +1,17 @@
+{
+  "name": "KrishiWindow AI 2.0",
+  "short_name": "KrishiWindow",
+  "description": "Offline-first agricultural decision-support PWA for Dhule, Jalgaon, and Nashik farmers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF7FB",
+  "theme_color": "#260337",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

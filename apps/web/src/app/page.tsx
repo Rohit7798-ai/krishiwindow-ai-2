@@ -1,0 +1,168 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Wifi, WifiOff } from "lucide-react";
+import { FarmDashboard } from "@/components/FarmDashboard";
+import { FarmOnboarding } from "@/components/FarmOnboarding";
+import { fetchWithRetry } from "@/lib/network";
+import type { FarmContextResponse, FarmOnboardingInput, Lang } from "@/lib/types";
+
+const HEADER_TEXT: Record<Lang, { title: string; subtitle: string; online: string; offline: string }> = {
+  en: { title: "Smart Shetkari", subtitle: "Dhule · Jalgaon · Nashik", online: "Online", offline: "Offline (Cached)" },
+  mr: { title: "स्मार्ट शेतकरी", subtitle: "धुळे · जळगाव · नाशिक", online: "ऑनलाइन", offline: "ऑफलाइन (जतन केलेले)" },
+  hi: { title: "स्मार्ट शेतकरी", subtitle: "धुले · जलगांव · नासिक", online: "ऑनलाइन", offline: "ऑफ़लाइन (सहेजा गया)" },
+};
+
+const STORAGE_INPUT_KEY = "kw2_farm_input";
+const STORAGE_CONTEXT_KEY = "kw2_farm_context";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export default function HomePage() {
+  const [lang, setLang] = useState<Lang>("mr");
+  const [savedInput, setSavedInput] = useState<FarmOnboardingInput | null>(null);
+  const [context, setContext] = useState<FarmContextResponse | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    setOffline(!navigator.onLine);
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    try {
+      const rawInput = localStorage.getItem(STORAGE_INPUT_KEY);
+      const rawCtx = localStorage.getItem(STORAGE_CONTEXT_KEY);
+      if (rawInput) setSavedInput(JSON.parse(rawInput));
+      if (rawCtx) setContext(JSON.parse(rawCtx));
+    } catch {
+      // ignore corrupted local storage
+    }
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  const handleOnboardingSubmit = async (input: FarmOnboardingInput) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchWithRetry(`${API_BASE}/api/v1/farm/context`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data: FarmContextResponse = await res.json();
+      localStorage.setItem(STORAGE_INPUT_KEY, JSON.stringify(input));
+      localStorage.setItem(STORAGE_CONTEXT_KEY, JSON.stringify(data));
+      // Best-effort Supabase persistence when configured on backend
+      fetch(`${API_BASE}/api/v1/farm/save`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          district: data.location.district,
+          taluka: data.location.taluka_id,
+          crop_id: data.crop_id,
+          sowing_date: input.sowing_date ?? null,
+          area_input_value: data.area.input_value,
+          area_input_unit: data.area.input_unit,
+          area_acres: data.area.acres,
+          area_hectares: data.area.hectares,
+          latitude: data.location.latitude,
+          longitude: data.location.longitude,
+          location_source: data.location.location_source,
+          village_name: data.location.village_name ?? null,
+        }),
+      }).catch(() => {});
+      setSavedInput(input);
+      setContext(data);
+      setEditing(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to connect to KrishiWindow API.";
+      setError(`${msg} (Make sure FastAPI is running on ${API_BASE})`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#FFF7FB] text-[#1E1A1E] px-4 py-4 sm:px-6 lg:px-8">
+      <header className="mx-auto max-w-5xl mb-5 pb-3 border-b border-[#CFC3CE] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt={HEADER_TEXT[lang].title}
+            className="h-10 w-10 rounded-full object-cover shrink-0"
+          />
+          <div>
+            <h1 className="font-display text-lg font-bold text-[#1E1A1E] leading-tight">
+              {HEADER_TEXT[lang].title}
+            </h1>
+            <p className="text-xs font-medium text-[#4C444D]">{HEADER_TEXT[lang].subtitle}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs font-medium tabular-nums ${
+              offline
+                ? "border-[#B45309]/30 bg-[#FEF3C7] text-[#78350F]"
+                : "border-[#15803D]/30 bg-[#DCFCE7] text-[#14532D]"
+            }`}
+          >
+            {offline ? (
+              <WifiOff className="h-3.5 w-3.5 text-[#B45309]" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5 text-[#15803D]" />
+            )}
+            <span className="hidden sm:inline">
+              {offline ? HEADER_TEXT[lang].offline : HEADER_TEXT[lang].online}
+            </span>
+          </span>
+          <div
+            role="group"
+            aria-label="Language selector"
+            className="inline-flex items-center rounded-full border border-[#CFC3CE] bg-white p-1 gap-0.5"
+          >
+            {(["mr", "hi", "en"] as Lang[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLang(l)}
+                aria-pressed={lang === l}
+                className={`min-h-[38px] rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  lang === l
+                    ? "bg-[#260337] text-white"
+                    : "text-[#4C444D] hover:bg-[#FAF1F7]"
+                }`}
+              >
+                {l === "mr" ? "मराठी" : l === "hi" ? "हिंदी" : "EN"}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      {!context || editing ? (
+        <FarmOnboarding
+          lang={lang}
+          initial={savedInput}
+          loading={loading}
+          error={error}
+          onSubmit={handleOnboardingSubmit}
+        />
+      ) : (
+        <FarmDashboard lang={lang} data={context} onEdit={() => setEditing(true)} />
+      )}
+    </main>
+  );
+}

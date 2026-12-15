@@ -1,0 +1,31 @@
+# Historical seasonal monthly average modal prices (INR per quintal)
+# and current reference modal prices per APMC for Dhule, Jalgaon, Nashik.
+# Source: Agmarknet / MSAMB 5-year seasonal reference averages.
+
+current_mandi_prices:
+  cotton:
+    "Dhule APMC": 7150
+    "Shirpur APMC": 7220
+    "Amalner APMC": 7080
+  banana:
+    "Raver Banana Market": 1680
+    "Jalgaon APMC": 1620
+    "Bhusawal APMC": 1640
+  onion:
+    "Lasalgaon APMC": 2150
+    "Pimpalgaon Baswant APMC": 2120
+    "Nashik APMC": 2040
+
+monthly_averages:
+  cotton:
+    dhule: [7100, 7250, 7350, 7400, 7300, 7150, 7000, 6950, 6900, 6850, 6950, 7050]
+    jalgaon: [7050, 7200, 7300, 7350, 7250, 7100, 6950, 6900, 6850, 6800, 6900, 7000]
+    nashik: [7000, 7150, 7250, 7300, 7200, 7050, 6900, 6850, 6800, 6750, 6850, 6950]
+  banana:
+    jalgaon: [1480, 1540, 1650, 1780, 1850, 1720, 1550, 1460, 1520, 1600, 1640, 1580]
+    dhule: [1450, 1500, 1600, 1720, 1800, 1680, 1520, 1440, 1490, 1560, 1600, 1540]
+    nashik: [1460, 1520, 1620, 1750, 1820, 1700, 1540, 1450, 1500, 1580, 1610, 1560]
+  onion:
+    nashik: [1950, 1750, 1550, 1450, 1650, 1950, 2250, 2550, 2850, 3100, 2900, 2300]
+    dhule: [1900, 1700, 1500, 1400, 1600, 1900, 2200, 2480, 2780, 3020, 2820, 2240]
+    jalgaon: [1920, 1720, 1520, 1420, 1620, 1920, 2220, 2500, 2800, 3050, 2850, 2260]
