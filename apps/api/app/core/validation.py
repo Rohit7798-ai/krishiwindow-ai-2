@@ -30,6 +30,11 @@ def validate_price_per_kg(crop_id: str, price_inr: float) -> tuple[bool, Optiona
     return True, None
 
 
+def validate_price_per_qtl(crop_id: str, price_qtl_inr: float) -> tuple[bool, Optional[str]]:
+    """Validate quintal mandi price (1 quintal = 100 kg) against per-kg sanity bounds."""
+    return validate_price_per_kg(crop_id, price_qtl_inr / 100.0)
+
+
 def validate_input_price_inr(category: str, price_inr: float) -> tuple[bool, Optional[str]]:
     if price_inr <= 0:
         return False, "Input price must be positive"

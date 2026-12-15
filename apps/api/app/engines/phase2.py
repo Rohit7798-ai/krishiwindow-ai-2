@@ -7,7 +7,7 @@ import re
 from typing import Any, Optional
 import httpx
 
-from app.core.validation import TTLCache, validate_input_price_inr
+from app.core.validation import TTLCache, validate_input_price_inr, validate_price_per_qtl
 from app.engines.farm_context import _haversine_km
 from app.schemas.farm import ConfidenceLevel, CropId, DistrictId, TrustMetadata
 from app.schemas.phase2 import (
@@ -311,6 +311,99 @@ async def compare_input_prices(
     )
 
 
+def _extract_mandi_prices_from_text(
+    text: str,
+    mandi_names: list[str],
+    crop_id: CropId,
+) -> dict[str, float]:
+    """Extract and sanity-check quintal modal prices mentioned near each mandi name."""
+    extracted: dict[str, float] = {}
+    if not text:
+        return extracted
+
+    price_pattern = re.compile(r"(?:₹|rs\.?|inr|modal[:\s]*)\s*([0-9][0-9,]{2,5}(?:\.[0-9]+)?)", re.IGNORECASE)
+    for full_name in mandi_names:
+        short_key = full_name.replace(" APMC", "").replace(" Banana Market", "").strip()
+        for m_match in re.finditer(re.escape(short_key), text, re.IGNORECASE):
+            start = m_match.start()
+            end = min(len(text), m_match.end() + 160)
+            window = text[start:end].split("\n")[0]
+            for p_match in price_pattern.finditer(window):
+                try:
+                    val = float(p_match.group(1).replace(",", ""))
+                except ValueError:
+                    continue
+                ok, _ = validate_price_per_qtl(crop_id, val)
+                if ok:
+                    extracted[full_name] = round(val, 2)
+                    break
+            if full_name in extracted:
+                break
+    return extracted
+
+
+async def _fetch_firecrawl_mandi_prices(
+    crop_cfg: dict[str, Any],
+    crop_id: CropId,
+    district: DistrictId,
+) -> tuple[dict[str, float], bool, list[str]]:
+    cache_key = f"firecrawl:mandi:{crop_id}:{district}"
+    cached = _firecrawl_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    api_key = os.getenv("FIRECRAWL_API_KEY", "").strip()
+    if not api_key:
+        return {}, False, []
+
+    mandis = crop_cfg.get("mandis", [])
+    mandi_names = [m["name"] for m in mandis]
+    short_names = " ".join(m.replace(" APMC", "").replace(" Banana Market", "") for m in mandi_names[:3])
+    crop_en = crop_cfg.get("names", {}).get("en", crop_id)
+    query = f"{crop_en} mandi modal price quintal {short_names} Maharashtra agmarknet msamb"
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                "https://api.firecrawl.dev/v2/search",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "query": query,
+                    "limit": 4,
+                    "scrapeOptions": {"formats": ["markdown"]},
+                },
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+
+        results_list = payload.get("data", [])
+        if isinstance(results_list, dict):
+            results_list = results_list.get("web", [])
+
+        combined_chunks: list[str] = []
+        source_urls: list[str] = []
+        for item in results_list or []:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url")
+            if url and url not in source_urls:
+                source_urls.append(str(url))
+            combined_chunks.append(
+                "\n".join(
+                    str(item.get(k) or "")
+                    for k in ("title", "description", "markdown")
+                )
+            )
+
+        overrides = _extract_mandi_prices_from_text("\n".join(combined_chunks), mandi_names, crop_id)
+        is_live = bool(overrides)
+        result = (overrides, is_live, source_urls[:3])
+        _firecrawl_cache.set(cache_key, result, ttl_seconds=3600)
+        return result
+    except Exception:
+        return {}, False, []
+
+
 def build_mandi_advisor(
     crop_cfg: dict[str, Any],
     districts_cfg: dict[str, Any],
@@ -321,17 +414,26 @@ def build_mandi_advisor(
     lon: Optional[float] = None,
     month: Optional[int] = None,
     quantity_qtl: float = 10.0,
+    live_prices: Optional[dict[str, float]] = None,
+    firecrawl_live: bool = False,
+    live_sources: Optional[list[str]] = None,
 ) -> MandiAdvisorResponse:
     farm_lat, farm_lon = (
         (lat, lon) if (lat is not None and lon is not None) else _district_fallback_coords(districts_cfg, district)
     )
     current_prices: dict[str, float] = mandi_history_cfg["current_mandi_prices"][crop_id]
+    live_map = live_prices or {}
     mandi_items: list[MandiAdvisorItem] = []
 
     for m in crop_cfg.get("mandis", []):
         dist_km = round(_haversine_km(farm_lat, farm_lon, float(m["latitude"]), float(m["longitude"])), 1)
         transport = max(40.0, round(dist_km * 2.5, 2))
-        modal = float(current_prices.get(m["name"], 2000.0))
+        if m["name"] in live_map:
+            modal = float(live_map[m["name"]])
+            p_source = "firecrawl_live"
+        else:
+            modal = float(current_prices.get(m["name"], 2000.0))
+            p_source = "reference_baseline"
         net_price = round(modal - transport, 2)
         mandi_items.append(
             MandiAdvisorItem(
@@ -342,6 +444,7 @@ def build_mandi_advisor(
                 transport_cost_per_qtl_inr=transport,
                 net_price_per_qtl_inr=net_price,
                 est_net_revenue_inr=round(net_price * quantity_qtl, 2),
+                price_source=p_source,  # type: ignore[arg-type]
             )
         )
 
@@ -397,10 +500,16 @@ def build_mandi_advisor(
             f"is favorable versus next month's seasonal average (₹{next_avg:.0f}/qtl, {pct_change:+.1f}%)."
         )
 
+    source_label = "APMC Reference Directory + Agmarknet/MSAMB 5-Year Seasonal Averages"
+    if firecrawl_live:
+        urls_note = f" ({', '.join(live_sources)})" if live_sources else ""
+        source_label = f"Firecrawl v2 Live Mandi Scrape{urls_note} + 5-Year Seasonal Averages"
+
     return MandiAdvisorResponse(
         crop_id=crop_id,
         district=district,
         quantity_qtl=quantity_qtl,
+        firecrawl_live=firecrawl_live,
         best_mandi=best_mandi,
         mandis=mandi_items,
         sell_or_store=SellOrStoreAdvice(
@@ -421,12 +530,41 @@ def build_mandi_advisor(
                 f"district={district}",
                 f"coords=({round(farm_lat, 4)}, {round(farm_lon, 4)})",
                 f"month={curr_month}",
+                f"firecrawl_live={firecrawl_live}",
             ],
-            source="APMC Reference Directory + Agmarknet/MSAMB 5-Year Seasonal Averages",
+            source=source_label,
             freshness=datetime.now(timezone.utc).isoformat(),
             confidence="high",
-            note="Net price = Modal price minus ₹2.5/km/qtl transport (min ₹40/qtl).",
+            note="Net price = Modal price minus ₹2.5/km/qtl transport (min ₹40/qtl). All scraped prices validated against sanity bounds.",
         ),
+    )
+
+
+async def get_live_mandi_advisor(
+    crop_cfg: dict[str, Any],
+    districts_cfg: dict[str, Any],
+    mandi_history_cfg: dict[str, Any],
+    crop_id: CropId,
+    district: DistrictId,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+    month: Optional[int] = None,
+    quantity_qtl: float = 10.0,
+) -> MandiAdvisorResponse:
+    live_prices, is_live, sources = await _fetch_firecrawl_mandi_prices(crop_cfg, crop_id, district)
+    return build_mandi_advisor(
+        crop_cfg=crop_cfg,
+        districts_cfg=districts_cfg,
+        mandi_history_cfg=mandi_history_cfg,
+        crop_id=crop_id,
+        district=district,
+        lat=lat,
+        lon=lon,
+        month=month,
+        quantity_qtl=quantity_qtl,
+        live_prices=live_prices,
+        firecrawl_live=is_live,
+        live_sources=sources,
     )
 
 

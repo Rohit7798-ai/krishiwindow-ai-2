@@ -91,6 +91,7 @@ class MandiAdvisorItem(BaseModel):
     transport_cost_per_qtl_inr: float
     net_price_per_qtl_inr: float
     est_net_revenue_inr: float
+    price_source: Literal["firecrawl_live", "reference_baseline"] = "reference_baseline"
 
 
 class MonthlyPriceAverage(BaseModel):
@@ -116,6 +117,7 @@ class MandiAdvisorResponse(BaseModel):
     crop_id: CropId
     district: DistrictId
     quantity_qtl: float
+    firecrawl_live: bool = False
     best_mandi: MandiAdvisorItem
     mandis: list[MandiAdvisorItem]
     sell_or_store: SellOrStoreAdvice

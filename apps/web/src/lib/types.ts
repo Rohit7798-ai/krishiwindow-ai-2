@@ -187,6 +187,7 @@ export interface MandiAdvisorItem {
   transport_cost_per_qtl_inr: number;
   net_price_per_qtl_inr: number;
   est_net_revenue_inr: number;
+  price_source?: "firecrawl_live" | "reference_baseline";
 }
 
 export interface MonthlyPriceAverage {
@@ -212,6 +213,7 @@ export interface MandiAdvisorResponse {
   crop_id: CropId;
   district: DistrictId;
   quantity_qtl: number;
+  firecrawl_live?: boolean;
   best_mandi: MandiAdvisorItem;
   mandis: MandiAdvisorItem[];
   sell_or_store: SellOrStoreAdvice;

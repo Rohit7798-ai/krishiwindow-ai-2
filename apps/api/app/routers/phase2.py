@@ -9,10 +9,10 @@ from app.core.loader import (
     load_schemes,
 )
 from app.engines.phase2 import (
-    build_mandi_advisor,
     compare_input_prices,
     estimate_farm_diary,
     filter_schemes,
+    get_live_mandi_advisor,
     scan_crop_disease,
 )
 from app.schemas.farm import CropId, DistrictId
@@ -60,7 +60,7 @@ async def input_prices(
 
 
 @router.get("/mandi/advisor", response_model=MandiAdvisorResponse)
-def mandi_advisor(
+async def mandi_advisor(
     crop_id: CropId,
     district: DistrictId,
     lat: Optional[float] = Query(default=None, ge=-90, le=90),
@@ -72,7 +72,7 @@ def mandi_advisor(
         crop_cfg = load_crop(crop_id)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return build_mandi_advisor(
+    return await get_live_mandi_advisor(
         crop_cfg=crop_cfg,
         districts_cfg=load_districts(),
         mandi_history_cfg=load_mandi_history(),

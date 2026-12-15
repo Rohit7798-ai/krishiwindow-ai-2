@@ -96,6 +96,39 @@ def test_mandi_advisor_best_mandi_and_sell_or_store():
     assert len(data["sell_or_store"]["monthly_averages"]) == 12
 
 
+def test_firecrawl_mandi_extraction_and_sanity_bounds():
+    from app.core.loader import load_crop, load_districts, load_mandi_history
+    from app.engines.phase2 import _extract_mandi_prices_from_text, build_mandi_advisor
+
+    sample_md = """
+    Lasalgaon APMC Onion Modal Price today: ₹2,450 per quintal.
+    Pimpalgaon Baswant APMC Onion rate: Rs. 500000 per quintal (corrupted outlier).
+    Nashik APMC Onion Modal Price: ₹2,200/qtl.
+    """
+    extracted = _extract_mandi_prices_from_text(
+        sample_md,
+        ["Lasalgaon APMC", "Pimpalgaon Baswant APMC", "Nashik APMC"],
+        "onion",
+    )
+    assert extracted["Lasalgaon APMC"] == 2450.0
+    assert extracted["Nashik APMC"] == 2200.0
+    assert "Pimpalgaon Baswant APMC" not in extracted
+
+    advisor = build_mandi_advisor(
+        crop_cfg=load_crop("onion"),
+        districts_cfg=load_districts(),
+        mandi_history_cfg=load_mandi_history(),
+        crop_id="onion",
+        district="nashik",
+        live_prices=extracted,
+        firecrawl_live=True,
+        live_sources=["https://agmarknet.gov.in"],
+    )
+    assert advisor.firecrawl_live is True
+    assert advisor.best_mandi.price_source == "firecrawl_live"
+    assert "Firecrawl v2 Live Mandi Scrape" in advisor.trust.source
+
+
 def test_diary_estimate_computes_cost_and_profit_per_acre():
     resp = client.post(
         "/api/v1/diary/estimate",

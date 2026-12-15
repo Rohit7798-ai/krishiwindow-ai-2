@@ -277,10 +277,17 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
             <div className="space-y-4">
               <article className="rounded-2xl border border-[#CFC3CE] bg-white p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#14532D] bg-[#DCFCE7] px-2.5 py-1 rounded-full">
-                    <Award className="h-3.5 w-3.5" />
-                    {t.bestNetMandi}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#14532D] bg-[#DCFCE7] px-2.5 py-1 rounded-full">
+                      <Award className="h-3.5 w-3.5" />
+                      {t.bestNetMandi}
+                    </span>
+                    {data.firecrawl_live && (
+                      <span className="rounded-full bg-[#FFDCC3] text-[#4D2600] px-2.5 py-0.5 text-[11px] font-semibold">
+                        Live Firecrawl
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs font-mono tabular-nums font-semibold text-[#4C444D]">
                     {data.best_mandi.distance_km} {t.kmAway}
                   </span>
