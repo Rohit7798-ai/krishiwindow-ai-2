@@ -48,6 +48,8 @@ class DiseaseScanResponse(BaseModel):
     crop_id: CropId
     district: DistrictId
     scan_mode: Literal["gemini_vision", "deterministic_symptom"]
+    image_status: Literal["crop_disease", "healthy_crop", "not_a_crop_image", "unclear", "symptom_only"] = "symptom_only"
+    image_feedback: Optional[str] = None
     candidates: list[DiseaseCandidate]
     follow_up_questions: list[str]
     requires_kvk_referral: bool

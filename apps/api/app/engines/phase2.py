@@ -56,7 +56,7 @@ def _district_fallback_coords(districts_cfg: dict[str, Any], district_id: str) -
 async def _try_gemini_vision(
     crop_cfg: dict[str, Any],
     payload: DiseaseScanRequest,
-) -> Optional[list[tuple[str, float, list[str]]]]:
+) -> Optional[dict[str, Any]]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key or not payload.image_base64:
         return None
@@ -71,10 +71,17 @@ async def _try_gemini_vision(
     ]
     prompt = (
         f"You are an agricultural plant pathology classifier for {crop_cfg['names']['en']}. "
-        "Match the image and farmer notes ONLY against these verified disease IDs: "
+        "First check if the uploaded image actually shows a plant, leaf, stem, bulb, or crop. "
+        "If the image is NOT a plant/crop (e.g. a person, car, room, screenshot, object, or unrelated scene), "
+        "set is_plant_or_crop=false and image_status='not_a_crop_image' with matches=[]. "
+        "If it is a healthy plant/leaf with no visible disease or pest damage, set is_plant_or_crop=true, "
+        "image_status='healthy_crop', matches=[]. "
+        "Otherwise set is_plant_or_crop=true, image_status='crop_disease' (or 'unclear' if blurry), and match ONLY against these verified disease IDs: "
         f"{json.dumps(diseases_summary)}. "
         f"Farmer symptoms: {payload.symptoms_text or 'none'}; selected: {payload.selected_symptoms}. "
-        "Return strict JSON: {\"matches\": [{\"disease_id\": \"...\", \"confidence\": 0.0, \"matched_symptoms\": [\"...\"]}]}. "
+        "Return strict JSON: "
+        "{\"is_plant_or_crop\": true, \"image_status\": \"crop_disease\", \"reason\": \"short explanation\", "
+        "\"matches\": [{\"disease_id\": \"...\", \"confidence\": 0.0, \"matched_symptoms\": [\"...\"]}]}. "
         "Never invent chemical dosages."
     )
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
@@ -95,20 +102,30 @@ async def _try_gemini_vision(
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(url, json=body)
             resp.raise_for_status()
             data = resp.json()
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(raw_text)
         valid_ids = {d["id"] for d in crop_cfg.get("diseases", [])}
+        is_plant = bool(parsed.get("is_plant_or_crop", True))
+        image_status = str(parsed.get("image_status") or ("crop_disease" if is_plant else "not_a_crop_image"))
+        if not is_plant:
+            image_status = "not_a_crop_image"
+        reason = str(parsed.get("reason") or "").strip() or None
+
         results: list[tuple[str, float, list[str]]] = []
         for m in parsed.get("matches", []):
             did = m.get("disease_id")
             if did in valid_ids:
                 conf = max(0.0, min(1.0, float(m.get("confidence", 0.5))))
                 results.append((did, conf, [str(s) for s in m.get("matched_symptoms", [])]))
-        return results or None
+        return {
+            "image_status": image_status,
+            "reason": reason,
+            "matches": results,
+        }
     except Exception:
         return None
 
@@ -123,8 +140,57 @@ async def scan_crop_disease(
     kvk = districts_cfg[payload.district]["kvk"]
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    vision_matches = await _try_gemini_vision(crop_cfg, payload)
+    vision_out = await _try_gemini_vision(crop_cfg, payload)
+    if vision_out and vision_out["image_status"] == "not_a_crop_image":
+        reason = vision_out.get("reason") or "Uploaded photo does not appear to be a crop or leaf image."
+        return DiseaseScanResponse(
+            crop_id=payload.crop_id,
+            district=payload.district,
+            scan_mode="gemini_vision",
+            image_status="not_a_crop_image",
+            image_feedback=reason,
+            candidates=[],
+            follow_up_questions=[],
+            requires_kvk_referral=True,
+            kvk_referral=kvk,
+            trust=TrustMetadata(
+                data_used=[f"crop={payload.crop_id}", "has_image=True", "image_status=not_a_crop_image"],
+                source=f"Gemini Vision Check + {crop_cfg['source_reference']}",
+                freshness=now_iso,
+                confidence="low",
+                note=reason,
+            ),
+        )
+
+    if vision_out and vision_out["image_status"] == "healthy_crop" and not vision_out["matches"] and not payload.selected_symptoms and not payload.symptoms_text:
+        reason = vision_out.get("reason") or "No visible disease or pest symptoms detected in the crop photo."
+        return DiseaseScanResponse(
+            crop_id=payload.crop_id,
+            district=payload.district,
+            scan_mode="gemini_vision",
+            image_status="healthy_crop",
+            image_feedback=reason,
+            candidates=[],
+            follow_up_questions=[],
+            requires_kvk_referral=False,
+            kvk_referral=kvk,
+            trust=TrustMetadata(
+                data_used=[f"crop={payload.crop_id}", "has_image=True", "image_status=healthy_crop"],
+                source=f"Gemini Vision Check + {crop_cfg['source_reference']}",
+                freshness=now_iso,
+                confidence="medium",
+                note=reason,
+            ),
+        )
+
+    vision_matches = vision_out["matches"] if (vision_out and vision_out["matches"]) else None
     scan_mode: str = "gemini_vision" if vision_matches else "deterministic_symptom"
+    image_status = (
+        vision_out["image_status"]
+        if (vision_out and vision_out["image_status"] in ("crop_disease", "healthy_crop", "unclear"))
+        else ("unclear" if payload.image_base64 else "symptom_only")
+    )
+    image_feedback = vision_out.get("reason") if vision_out else None
 
     scored: list[tuple[dict[str, Any], float, list[str]]] = []
     if vision_matches:
@@ -191,6 +257,8 @@ async def scan_crop_disease(
         crop_id=payload.crop_id,
         district=payload.district,
         scan_mode=scan_mode,  # type: ignore[arg-type]
+        image_status=image_status,  # type: ignore[arg-type]
+        image_feedback=image_feedback,
         candidates=candidates,
         follow_up_questions=all_questions[:4],
         requires_kvk_referral=requires_kvk,

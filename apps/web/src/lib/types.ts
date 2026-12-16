@@ -146,6 +146,8 @@ export interface DiseaseScanResponse {
   crop_id: CropId;
   district: DistrictId;
   scan_mode: "gemini_vision" | "deterministic_symptom";
+  image_status?: "crop_disease" | "healthy_crop" | "not_a_crop_image" | "unclear" | "symptom_only";
+  image_feedback?: string | null;
   candidates: DiseaseCandidate[];
   follow_up_questions: string[];
   requires_kvk_referral: boolean;

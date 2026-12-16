@@ -385,6 +385,32 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
             </article>
           )}
 
+          {/* Non-crop / Healthy photo feedback when no disease candidates returned */}
+          {!topCandidate && result.image_feedback && (
+            <article
+              className={`rounded-2xl border p-4 space-y-1.5 ${
+                result.image_status === "healthy_crop"
+                  ? "border-[#15803D]/30 bg-[#DCFCE7] text-[#14532D]"
+                  : "border-[#B45309]/40 bg-[#FEF3C7] text-[#78350F]"
+              }`}
+            >
+              <div className="text-sm font-bold">
+                {result.image_status === "not_a_crop_image"
+                  ? lang === "mr"
+                    ? "हा पिकाचा किंवा पानाचा फोटो दिसत नाही"
+                    : lang === "hi"
+                    ? "यह फसल या पत्ती की फोटो नहीं लग रही है"
+                    : "Not a crop or leaf photo"
+                  : lang === "mr"
+                  ? "पीक निरोगी दिसत आहे"
+                  : lang === "hi"
+                  ? "फसल स्वस्थ दिख रही है"
+                  : "Crop looks healthy"}
+              </div>
+              <p className="text-xs leading-relaxed">{result.image_feedback}</p>
+            </article>
+          )}
+
           {/* Hero Diagnosis Card */}
           {topCandidate && (
             <section aria-labelledby="hero-diagnosis-heading" className="space-y-2">

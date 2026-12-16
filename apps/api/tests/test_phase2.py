@@ -43,6 +43,33 @@ def test_disease_scan_deterministic_symptom_match_and_kvk_referral(monkeypatch):
     assert "Dhule" in low_data["kvk_referral"]["name"]
 
 
+def test_disease_scan_rejects_random_non_crop_image(monkeypatch):
+    import asyncio
+    from app.core.loader import load_crop, load_districts
+    from app.engines import phase2 as phase2_eng
+    from app.schemas.phase2 import DiseaseScanRequest
+
+    async def fake_vision(crop_cfg, payload):
+        return {
+            "image_status": "not_a_crop_image",
+            "reason": "The uploaded photo shows a room/object, not a cotton plant or leaf.",
+            "matches": [],
+        }
+
+    monkeypatch.setattr(phase2_eng, "_try_gemini_vision", fake_vision)
+    res = asyncio.run(
+        phase2_eng.scan_crop_disease(
+            load_crop("cotton"),
+            load_districts(),
+            DiseaseScanRequest(crop_id="cotton", district="dhule", image_base64="ZmFrZQ=="),
+        )
+    )
+    assert res.image_status == "not_a_crop_image"
+    assert res.candidates == []
+    assert res.requires_kvk_referral is True
+    assert "not a cotton plant" in (res.image_feedback or "")
+
+
 def test_input_prices_comparison_and_validation_bounds(monkeypatch):
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
 
