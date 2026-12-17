@@ -196,7 +196,7 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="space-y-1">
             <h3 className="flex items-center gap-2 text-lg font-bold text-white">
-              <MessageCircle className="h-5 w-5 text-[#FFB77D] shrink-0" />
+              <MessageCircle className="h-5 w-5 text-[#86EFAC] shrink-0" />
               <span>{t.title}</span>
             </h3>
             <p className="text-xs sm:text-sm text-white/85">
@@ -251,14 +251,14 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
               if (e.key === "Enter") handleSend();
             }}
             placeholder={t.placeholder}
-            className="min-h-[48px] flex-1 rounded-full border border-white/20 bg-white px-4 text-sm text-[#1E1A1E] placeholder:text-[#7D747E] focus:border-[#FFB77D] focus:outline-none"
+            className="min-h-[48px] flex-1 rounded-full border border-white/20 bg-white px-4 text-sm text-[#1E1A1E] placeholder:text-[#7D747E] focus:border-[#86EFAC] focus:outline-none"
           />
 
           <button
             type="button"
             onClick={() => handleSend()}
             disabled={loading || !queryText.trim()}
-            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-[#904D00] text-sm font-semibold text-white hover:bg-[#7A4100] disabled:opacity-50 active:scale-95 transition-all shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-[#166534] text-sm font-semibold text-white hover:bg-[#14532D] disabled:opacity-50 active:scale-95 transition-all shrink-0"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span>{t.send}</span>
@@ -303,7 +303,7 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
             <button
               type="button"
               onClick={() => onNavigateTab(INTENT_TAB_MAP[reply.intent].tab)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#904D00] text-white text-xs sm:text-sm font-semibold hover:bg-[#7A4100] transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#166534] text-white text-xs sm:text-sm font-semibold hover:bg-[#14532D] transition-colors"
             >
               <span>{INTENT_TAB_MAP[reply.intent].labels[lang]}</span>
               <ArrowRight className="h-4 w-4" />

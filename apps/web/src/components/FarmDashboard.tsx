@@ -416,7 +416,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           {stage.days_after_sowing === null && (
             <div className="rounded-2xl border border-[#CFC3CE] bg-white px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs text-[#4C444D]">
-                <Calendar className="h-4 w-4 text-[#904D00] shrink-0" />
+                <Calendar className="h-4 w-4 text-[#166534] shrink-0" />
                 <span>
                   {lang === "mr"
                     ? "अचूक पीक अवस्था व खत वेळापत्रकासाठी लागवड तारीख भरा."
@@ -445,7 +445,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
             <article className="rounded-3xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFDCC3] text-[#4D2600] px-3 py-1 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   {topAlert ? t.priorityWeather : t.priorityStage}
                 </span>
@@ -600,7 +600,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
             >
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E1A1E]">
-                  <FlaskConical className="h-4 w-4 text-[#904D00]" />
+                  <FlaskConical className="h-4 w-4 text-[#166534]" />
                   {t.npkTitle}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-[#260337]" />
@@ -621,7 +621,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
             >
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E1A1E]">
-                  <Store className="h-4 w-4 text-[#904D00]" />
+                  <Store className="h-4 w-4 text-[#166534]" />
                   {t.nearbyMandis}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-[#260337]" />

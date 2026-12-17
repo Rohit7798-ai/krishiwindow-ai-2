@@ -283,7 +283,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
         <section className="rounded-2xl border border-[#CFC3CE] bg-white p-5 space-y-4">
           <div>
             <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-              <BookOpen className="h-5 w-5 text-[#904D00]" />
+              <BookOpen className="h-5 w-5 text-[#166534]" />
               {t.diaryTitle}
             </h3>
             <p className="mt-0.5 text-xs text-[#4C444D]">{t.diarySubtitle}</p>
@@ -371,7 +371,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
           <div className="space-y-4">
             <div>
               <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-                <Calculator className="h-5 w-5 text-[#904D00]" />
+                <Calculator className="h-5 w-5 text-[#166534]" />
                 {t.estimatorTitle}
               </h3>
               <p className="mt-0.5 text-xs text-[#4C444D]">{t.estimatorSubtitle}</p>
@@ -408,7 +408,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
               type="button"
               onClick={handleEstimate}
               disabled={loading}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full border border-[#904D00] bg-[#FFDCC3]/40 px-6 text-sm font-bold text-[#4D2600] hover:bg-[#FFDCC3] active:scale-95 transition-transform"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full border border-[#166534] bg-[#DCFCE7]/40 px-6 text-sm font-bold text-[#14532D] hover:bg-[#DCFCE7] active:scale-95 transition-transform"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
               {t.calculateBtn}

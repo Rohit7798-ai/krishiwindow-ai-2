@@ -144,7 +144,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
   const adviceBadgeStyle = (rec: string) => {
     if (rec === "SELL") return "bg-[#DCFCE7] text-[#14532D]";
     if (rec === "HOLD") return "bg-[#FEF3C7] text-[#78350F]";
-    return "bg-[#FFDCC3] text-[#4D2600]";
+    return "bg-[#DCFCE7] text-[#14532D]";
   };
 
   const handleListen = () => {
@@ -165,7 +165,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
       <section className="rounded-2xl border border-[#CFC3CE] bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-            <Store className="h-5 w-5 text-[#904D00] shrink-0" />
+            <Store className="h-5 w-5 text-[#166534] shrink-0" />
             <span>
               {t.title} ({farm.crop_names[lang]})
             </span>
@@ -283,7 +283,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                       {t.bestNetMandi}
                     </span>
                     {data.firecrawl_live && (
-                      <span className="rounded-full bg-[#FFDCC3] text-[#4D2600] px-2.5 py-0.5 text-[11px] font-semibold">
+                      <span className="rounded-full bg-[#DCFCE7] text-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold">
                         Live Firecrawl
                       </span>
                     )}
@@ -295,7 +295,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="text-lg font-bold text-[#1E1A1E]">{data.best_mandi.name}</h4>
-                  <div className="text-sm font-mono font-bold tabular-nums text-[#904D00]">
+                  <div className="text-sm font-mono font-bold tabular-nums text-[#166534]">
                     {t.estNetRevenue} ({data.quantity_qtl} qtl): ₹
                     {data.best_mandi.est_net_revenue_inr.toLocaleString("en-IN")}
                   </div>
@@ -380,7 +380,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                   {t.peak}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#904D00]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#166534]" />
                   {t.currentAvg}
                 </span>
               </div>
@@ -408,7 +408,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                         <div
                           style={{ height: `${heightPct}%` }}
                           className={`w-full rounded-t-md transition-all ${
-                            isPeak ? "bg-[#260337]" : isCurrent ? "bg-[#904D00]" : "bg-[#E8E0E6]"
+                            isPeak ? "bg-[#260337]" : isCurrent ? "bg-[#166534]" : "bg-[#E8E0E6]"
                           }`}
                         />
                       </div>

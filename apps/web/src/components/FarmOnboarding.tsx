@@ -337,7 +337,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                   }`}
                 >
                   <span className="flex items-center gap-1.5 font-semibold text-sm">
-                    <Sprout className={`h-4 w-4 ${cropId === cId ? "text-[#FFB77D]" : "text-[#260337]"}`} />
+                    <Sprout className={`h-4 w-4 ${cropId === cId ? "text-[#86EFAC]" : "text-[#260337]"}`} />
                     {CROPS[cId].names[lang]}
                   </span>
                   <span className={`mt-1 text-[11px] ${cropId === cId ? "text-white/80" : "text-[#4C444D]"}`}>

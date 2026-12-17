@@ -226,7 +226,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
 
         <article className="rounded-3xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFDCC3] text-[#4D2600] px-3 py-1 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
               <Clock className="h-3.5 w-3.5" />
               {farm.weather.spray_window_ok ? stage.stage_names[lang] : t.waitRain}
             </span>
@@ -241,7 +241,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.nitrogen_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#FFB77D] tabular-nums">
+              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
                 {nPerAcre} {t.perAcre}
               </div>
             </div>
@@ -250,7 +250,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.phosphorus_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#FFB77D] tabular-nums">
+              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
                 {pPerAcre} {t.perAcre}
               </div>
             </div>
@@ -259,7 +259,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.potassium_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#FFB77D] tabular-nums">
+              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
                 {kPerAcre} {t.perAcre}
               </div>
             </div>
@@ -370,7 +370,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
                       </p>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-[#4C444D] pt-0.5">
                         <span className="inline-flex items-center gap-1 font-medium text-[#1E1A1E]">
-                          <MapPin className="h-3.5 w-3.5 text-[#904D00] shrink-0" />
+                          <MapPin className="h-3.5 w-3.5 text-[#166534] shrink-0" />
                           {item.dealer_name} ({item.dealer_taluka},{" "}
                           <span className="font-mono tabular-nums">{item.distance_km} km</span>)
                         </span>

@@ -151,14 +151,14 @@ export function SchemesPanel({ lang, farm }: Props) {
                       className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${
                         scheme.level === "central"
                           ? "bg-[#FAF1F7] text-[#260337] border border-[#CFC3CE]"
-                          : "bg-[#FFDCC3] text-[#4D2600]"
+                          : "bg-[#DCFCE7] text-[#14532D]"
                       }`}
                     >
                       {scheme.level}
                     </span>
                   </div>
 
-                  <div className="text-sm font-semibold text-[#904D00]">{scheme.benefit_summary}</div>
+                  <div className="text-sm font-semibold text-[#166534]">{scheme.benefit_summary}</div>
                   <p className="text-xs sm:text-sm text-[#4C444D] leading-relaxed">{localizedSummary}</p>
 
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-2">

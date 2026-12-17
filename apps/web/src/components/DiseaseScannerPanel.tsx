@@ -429,7 +429,7 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFDCC3] text-[#4D2600] px-3 py-1 font-mono text-xs font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 font-mono text-xs font-semibold tabular-nums">
                     <Bug className="h-3.5 w-3.5" />
                     {t.topMatch} · {Math.round(topCandidate.confidence_score * 100)}%
                   </span>
@@ -461,7 +461,7 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
                   {topCandidate.do_not_prescribe_dosage_via_ai && (
                     <p
                       className={`text-xs flex items-center gap-1.5 ${
-                        topCandidate.confidence_level === "low" ? "text-[#904D00]" : "text-[#FFB77D]"
+                        topCandidate.confidence_level === "low" ? "text-[#166534]" : "text-[#86EFAC]"
                       }`}
                     >
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
