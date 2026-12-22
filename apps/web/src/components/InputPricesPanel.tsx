@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { localizeInputCategory, localizeInputProduct, localizeInputUnit, localizeTalukaName } from "@/lib/i18n";
 import type { FarmContextResponse, InputCategory, InputPricesResponse, Lang } from "@/lib/types";
 import { fetchWithRetry, readOfflineCache, writeOfflineCache } from "@/lib/network";
 import { TrustPanel } from "./TrustPanel";
@@ -122,7 +123,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
   const t = LABELS[lang];
   const [category, setCategory] = useState<InputCategory | "all">("all");
   const [data, setData] = useState<InputPricesResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
@@ -159,7 +160,9 @@ export function InputPricesPanel({ lang, farm }: Props) {
           }
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
     fetchPrices();
@@ -197,19 +200,19 @@ export function InputPricesPanel({ lang, farm }: Props) {
       {/* Soil & Area Strip */}
       <section
         aria-label="Soil and area strip"
-        className="rounded-2xl bg-white border border-[#CFC3CE] px-4 py-3 flex items-center justify-between gap-3"
+        className="rounded-2xl bg-white border border-[#C9C4B0] px-4 py-3 flex items-center justify-between gap-3"
       >
         <div className="min-w-0">
-          <p className="font-mono text-sm font-bold text-[#1E1A1E] tabular-nums">
+          <p className="font-mono text-sm font-bold text-[#1F2414] tabular-nums">
             {farm.area.acres.toFixed(1)} {t.acres} ·{" "}
             {stage.days_after_sowing !== null ? `${t.dasPrefix} ${stage.days_after_sowing}` : stage.day_range}
           </p>
-          <p className="text-xs text-[#4C444D]">
+          <p className="text-xs text-[#495238]">
             {fertilizer.is_generic_estimate ? t.stageGuide : t.soilSpecific}
           </p>
         </div>
         {data && (
-          <span className="shrink-0 rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-3 py-1 text-xs font-semibold text-[#260337]">
+          <span className="shrink-0 rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-3 py-1 text-xs font-semibold text-[#556B2F]">
             {data.firecrawl_live ? t.liveCatalog : t.refCatalog}
           </span>
         )}
@@ -218,15 +221,15 @@ export function InputPricesPanel({ lang, farm }: Props) {
       {/* Hero Area-Scaled NPK Summary Card */}
       <section aria-labelledby="hero-fert-heading" className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-semibold text-[#4C444D]">{t.recommendedInput}</span>
-          <span className="font-mono text-xs text-[#4C444D] tabular-nums">
+          <span className="text-xs font-semibold text-[#495238]">{t.recommendedInput}</span>
+          <span className="font-mono text-xs text-[#495238] tabular-nums">
             {totalNpkKg} kg {t.totalLabel}
           </span>
         </div>
 
-        <article className="rounded-3xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
+        <article className="rounded-3xl bg-[#556B2F] text-white p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E2EFE9] text-[#1E3F31] px-3 py-1 text-xs font-semibold">
               <Clock className="h-3.5 w-3.5" />
               {farm.weather.spray_window_ok ? stage.stage_names[lang] : t.waitRain}
             </span>
@@ -241,7 +244,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.nitrogen_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
+              <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {nPerAcre} {t.perAcre}
               </div>
             </div>
@@ -250,7 +253,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.phosphorus_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
+              <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {pPerAcre} {t.perAcre}
               </div>
             </div>
@@ -259,7 +262,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
               <div className="font-mono text-xl font-bold text-white tabular-nums">
                 {fertilizer.potassium_kg} kg
               </div>
-              <div className="font-mono text-[11px] text-[#86EFAC] tabular-nums">
+              <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {kPerAcre} {t.perAcre}
               </div>
             </div>
@@ -271,7 +274,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
             <button
               type="button"
               onClick={speakNpk}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-white text-[#260337] text-sm font-semibold hover:bg-[#FAF1F7] transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-white text-[#556B2F] text-sm font-semibold hover:bg-[#F1EDE1] transition-colors"
             >
               {speaking ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               <span>{speaking ? t.stopAudio : t.listen}</span>
@@ -299,8 +302,8 @@ export function InputPricesPanel({ lang, farm }: Props) {
             onClick={() => setCategory(cat.id)}
             className={`min-h-[40px] rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               category === cat.id
-                ? "border-[#260337] bg-[#260337] text-white"
-                : "border-[#CFC3CE] bg-white text-[#1E1A1E] hover:bg-[#FAF1F7]"
+                ? "border-[#556B2F] bg-[#556B2F] text-white"
+                : "border-[#C9C4B0] bg-white text-[#1F2414] hover:bg-[#F1EDE1]"
             }`}
           >
             {cat.labels[lang]}
@@ -309,14 +312,14 @@ export function InputPricesPanel({ lang, farm }: Props) {
       </div>
 
       {loading && (
-        <div className="rounded-2xl border border-[#CFC3CE] bg-white p-6 flex items-center gap-2.5 text-sm text-[#4C444D]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#260337]" />
+        <div className="rounded-2xl border border-[#C9C4B0] bg-white p-6 flex items-center gap-2.5 text-sm text-[#495238]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#556B2F]" />
           {t.loading}
         </div>
       )}
 
       {error && (
-        <div className="rounded-2xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-xs font-medium text-[#93000A]">
+        <div className="rounded-2xl border border-[#C65D36]/30 bg-[#FCE8E0] px-4 py-3 text-xs font-medium text-[#6D2812]">
           {error}
         </div>
       )}
@@ -327,25 +330,25 @@ export function InputPricesPanel({ lang, farm }: Props) {
           <section aria-labelledby="dealer-checklist-heading" className="space-y-2">
             <div className="flex items-center justify-between px-1">
               <div>
-                <h2 id="dealer-checklist-heading" className="text-base font-bold text-[#1E1A1E] flex items-center gap-2">
-                  <FlaskConical className="h-4 w-4 text-[#260337]" />
+                <h2 id="dealer-checklist-heading" className="text-base font-bold text-[#1F2414] flex items-center gap-2">
+                  <FlaskConical className="h-4 w-4 text-[#556B2F]" />
                   {t.title}
                 </h2>
-                <p className="text-xs text-[#4C444D]">
+                <p className="text-xs text-[#495238]">
                   {t.subtitlePrefix.trim()} {farm.location.district_names[lang]}.
                 </p>
               </div>
-              <span className="rounded-full bg-[#F4ECF1] px-2.5 py-0.5 font-mono text-xs text-[#4C444D] tabular-nums shrink-0">
+              <span className="rounded-full bg-[#EAD9B5] px-2.5 py-0.5 font-mono text-xs text-[#495238] tabular-nums shrink-0">
                 {data.items.length} {t.dealersLabel}
               </span>
             </div>
 
             {data.items.length === 0 ? (
-              <div className="rounded-2xl border border-[#CFC3CE] bg-white p-5 text-sm text-[#4C444D]">
+              <div className="rounded-2xl border border-[#C9C4B0] bg-white p-5 text-sm text-[#495238]">
                 {t.empty}
               </div>
             ) : (
-              <div className="rounded-2xl bg-white border border-[#CFC3CE] divide-y divide-[#CFC3CE]">
+              <div className="rounded-2xl bg-white border border-[#C9C4B0] divide-y divide-[#C9C4B0]">
                 {data.items.map((item, idx) => {
                   const wholeUnits = Math.max(1, Math.ceil(item.recommended_units));
                   const wholeCost = Math.round(wholeUnits * item.unit_price_inr * 100) / 100;
@@ -356,27 +359,35 @@ export function InputPricesPanel({ lang, farm }: Props) {
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-bold text-[#1E1A1E]">
-                          {item.product_name}
+                        <h3 className="text-sm sm:text-base font-bold text-[#1F2414]">
+                          {localizeInputProduct(item.product_name, lang)}
                         </h3>
                         {idx === 0 && (
-                          <span className="rounded-full bg-[#DCFCE7] text-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold">
+                          <span className="rounded-full bg-[#E2EFE9] text-[#1E3F31] px-2.5 py-0.5 text-[11px] font-semibold">
                             {t.bestTotal}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#4C444D] capitalize">
-                        {item.category.replace("_", " ")} · {item.unit}
+                      <p className="text-xs text-[#495238]">
+                        {localizeInputCategory(item.category, lang)} · {localizeInputUnit(item.unit, lang)}
                       </p>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#4C444D] pt-0.5">
-                        <span className="inline-flex items-center gap-1 font-medium text-[#1E1A1E]">
-                          <MapPin className="h-3.5 w-3.5 text-[#166534] shrink-0" />
-                          {item.dealer_name} ({item.dealer_taluka},{" "}
-                          <span className="font-mono tabular-nums">{item.distance_km} km</span>)
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#495238] pt-0.5">
+                        <span className="inline-flex items-center gap-1 font-medium text-[#1F2414]">
+                          <MapPin className="h-3.5 w-3.5 text-[#556B2F] shrink-0" />
+                          <span>
+                            {item.dealer_name}{" "}
+                            <span className="whitespace-nowrap">
+                              ({localizeTalukaName(item.dealer_taluka, lang)},{" "}
+                              <span className="font-mono tabular-nums">
+                                {item.distance_km} {lang === "mr" || lang === "hi" ? "किमी" : "km"}
+                              </span>
+                              )
+                            </span>
+                          </span>
                         </span>
                         <a
                           href={`tel:${item.dealer_phone}`}
-                          className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#260337] hover:underline"
+                          className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#556B2F] hover:underline"
                         >
                           <Phone className="h-3 w-3" />
                           {item.dealer_phone}
@@ -385,15 +396,15 @@ export function InputPricesPanel({ lang, farm }: Props) {
                     </div>
 
                     <div className="text-right shrink-0">
-                      <p className="font-mono text-lg font-bold text-[#1E1A1E] tabular-nums">
+                      <p className="font-mono text-lg font-bold text-[#1F2414] tabular-nums">
                         ₹{wholeCost.toLocaleString("en-IN")}
                       </p>
-                      <p className="font-mono text-xs text-[#260337] tabular-nums">
+                      <p className="font-mono text-xs text-[#556B2F] tabular-nums">
                         {wholeUnits} × ₹{item.unit_price_inr.toLocaleString("en-IN")}
                       </p>
                       {wholeUnits !== item.recommended_units && (
-                        <p className="font-mono text-[10px] text-[#4C444D] tabular-nums">
-                          (req. {item.recommended_units})
+                        <p className="font-mono text-[10px] text-[#495238] tabular-nums">
+                          ({lang === "mr" ? "आवश्यक" : lang === "hi" ? "आवश्यक" : "req."} {item.recommended_units})
                         </p>
                       )}
                     </div>
@@ -405,9 +416,9 @@ export function InputPricesPanel({ lang, farm }: Props) {
           </section>
 
           {/* Regulated MRP Note */}
-          <div className="rounded-2xl bg-[#FAF1F7] border border-[#CFC3CE] p-3.5 flex items-center gap-3">
-            <ShieldCheck className="h-5 w-5 text-[#260337] shrink-0" />
-            <p className="text-xs text-[#4C444D] leading-relaxed">{t.mrpNote}</p>
+          <div className="rounded-2xl bg-[#F1EDE1] border border-[#C9C4B0] p-3.5 flex items-center gap-3">
+            <ShieldCheck className="h-5 w-5 text-[#556B2F] shrink-0" />
+            <p className="text-xs text-[#495238] leading-relaxed">{t.mrpNote}</p>
           </div>
 
           <div ref={trustRef}>

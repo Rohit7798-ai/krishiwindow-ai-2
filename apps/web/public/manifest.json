@@ -4,8 +4,8 @@
   "description": "Offline-first agricultural decision-support PWA for Dhule, Jalgaon, and Nashik farmers.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFF7FB",
-  "theme_color": "#260337",
+  "background_color": "#F7F4EC",
+  "theme_color": "#556B2F",
   "icons": [
     {
       "src": "/logo.png",

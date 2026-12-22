@@ -23,6 +23,7 @@ import {
   VolumeX,
   Wind,
 } from "lucide-react";
+import { localizeWeatherAlert } from "@/lib/i18n";
 import type { FarmContextResponse, Lang } from "@/lib/types";
 import { DiseaseScannerPanel } from "./DiseaseScannerPanel";
 import { FarmDiaryPanel } from "./FarmDiaryPanel";
@@ -203,6 +204,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
   const [checkedTasks, setCheckedTasks] = useState<Record<number, boolean>>({});
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [heroTrustOpen, setHeroTrustOpen] = useState(false);
+  const [weatherExpanded, setWeatherExpanded] = useState(false);
   const trustSectionRef = useRef<HTMLDivElement | null>(null);
 
   const navigateTo = (target: "overview" | "disease" | "inputs" | "mandi" | "diary" | "schemes") => {
@@ -223,7 +225,10 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
   const kPerAcre = (fertilizer.potassium_kg / acresSafe).toFixed(1);
 
   const emergencyAlerts = useMemo(() => {
-    const items = [...weather.alerts];
+    const items = weather.alerts.map((a) => {
+      const loc = localizeWeatherAlert(a, lang, weather);
+      return { ...a, title: loc.title, message: loc.message };
+    });
     if (weather.rain_next_72h_mm !== null && weather.rain_next_72h_mm >= 20 && !items.some((a) => a.id === "rain_risk_72h")) {
       items.push({
         id: "disease_humidity_risk",
@@ -268,8 +273,21 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       ? t.confidenceMedium
       : t.confidenceLow;
 
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+
   const speakText = (key: string, text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setTtsNotice(
+        lang === "mr"
+          ? "या डिव्हाइसवर आवाज उपलब्ध नाही."
+          : lang === "hi"
+          ? "इस डिवाइस पर ऑडियो उपलब्ध नहीं है।"
+          : "Audio playback is not supported on this device."
+      );
+      globalThis.setTimeout(() => setTtsNotice(null), 3000);
+      return;
+    }
+    setTtsNotice(null);
     if (speakingKey === key) {
       window.speechSynthesis.cancel();
       setSpeakingKey(null);
@@ -300,22 +318,25 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       {/* Compact Plot & Weather Strip */}
       <section
         aria-label="Plot and weather strip"
-        className="rounded-2xl border border-[#CFC3CE] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        className="rounded-2xl border border-[#C9C4B0] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
       >
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-sm text-[#1E1A1E]">
-            <Sprout className="h-4 w-4 text-[#260337] shrink-0" />
+          <span className="inline-flex items-center gap-1.5 font-semibold text-sm text-[#1F2414]">
+            <Sprout className="h-4 w-4 text-[#556B2F] shrink-0" />
             <span>
               {data.crop_names[lang]} · {location.taluka_names[lang]}
-              {location.village_name ? ` (${location.village_name})` : ""} ·{" "}
-              <span className="font-mono tabular-nums">{area.acres.toFixed(1)} {t.acres}</span>
+              {location.village_name &&
+              !location.taluka_names[lang].toLowerCase().includes(location.village_name.toLowerCase())
+                ? ` (${location.village_name})`
+                : ""}{" "}
+              · <span className="font-mono tabular-nums">{area.acres.toFixed(1)} {t.acres}</span>
             </span>
           </span>
-          <span className="rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#260337] tabular-nums">
+          <span className="rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#556B2F] tabular-nums">
             {stage.days_after_sowing !== null ? `${t.dayPrefix} ${stage.days_after_sowing}` : stage.day_range}
           </span>
-          <span className="inline-flex items-center gap-1 font-mono text-xs text-[#4C444D] tabular-nums">
-            <CloudRain className="h-3.5 w-3.5 text-[#B45309]" />
+          <span className="inline-flex items-center gap-1 font-mono text-xs text-[#495238] tabular-nums">
+            <CloudRain className="h-3.5 w-3.5 text-[#C65D36]" />
             {weather.rain_next_72h_mm !== null ? `${weather.rain_next_72h_mm}mm` : "—"} ·{" "}
             {weather.current_temp_c !== null ? `${weather.current_temp_c}°C` : "—"}
           </span>
@@ -325,8 +346,8 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
               weather.spray_window_ok
-                ? "bg-[#DCFCE7] text-[#14532D]"
-                : "bg-[#FEF3C7] text-[#78350F]"
+                ? "bg-[#E2EFE9] text-[#1E3F31]"
+                : "bg-[#FCE8E0] text-[#6D2812]"
             }`}
           >
             <Wind className="h-3.5 w-3.5" />
@@ -335,9 +356,9 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           <button
             type="button"
             onClick={onEdit}
-            className="inline-flex items-center gap-1.5 min-h-[40px] rounded-full border border-[#CFC3CE] bg-[#FAF1F7] px-3.5 py-1.5 text-xs font-semibold text-[#1E1A1E] hover:bg-[#F4ECF1] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] rounded-full border border-[#C9C4B0] bg-[#F1EDE1] px-3.5 py-1.5 text-xs font-semibold text-[#1F2414] hover:bg-[#EAD9B5] transition-colors"
           >
-            <Edit3 className="h-3.5 w-3.5 text-[#260337]" />
+            <Edit3 className="h-3.5 w-3.5 text-[#556B2F]" />
             {t.editFarm}
           </button>
         </div>
@@ -345,7 +366,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
       {/* Desktop Top Pill Navigation (hidden on mobile where sticky bottom bar is used) */}
       <nav aria-label="Dashboard sections" className="hidden sm:block">
-        <div className="inline-flex gap-1.5 rounded-2xl border border-[#CFC3CE] bg-white p-1.5">
+        <div className="inline-flex gap-1.5 rounded-2xl border border-[#C9C4B0] bg-white p-1.5">
           {PRIMARY_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -356,8 +377,8 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full min-h-[42px] px-4 py-1.5 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-[#260337] text-white"
-                    : "bg-[#FAF1F7] text-[#4C444D] hover:bg-[#F4ECF1] hover:text-[#1E1A1E]"
+                    ? "bg-[#556B2F] text-white"
+                    : "bg-[#F1EDE1] text-[#495238] hover:bg-[#EAD9B5] hover:text-[#1F2414]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -370,14 +391,19 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
       {activeTab === "overview" && (
         <div className="space-y-4">
+          {ttsNotice && (
+            <div className="rounded-xl border border-[#C65D36]/30 bg-[#FCE8E0] px-4 py-2 text-xs font-medium text-[#6D2812]">
+              {ttsNotice}
+            </div>
+          )}
           {/* Emergency Alert Banner (only shown when urgent rule triggers) */}
           {topAlert && (
             <section
               aria-label="Emergency alert"
               className={`rounded-2xl border p-4 space-y-2 ${
                 topAlert.severity === "critical"
-                  ? "border-[#BA1A1A] bg-[#FFDAD6] text-[#93000A]"
-                  : "border-[#B45309] bg-[#FEF3C7] text-[#78350F]"
+                  ? "border-[#C65D36] bg-[#FCE8E0] text-[#6D2812]"
+                  : "border-[#C65D36] bg-[#FCE8E0] text-[#6D2812]"
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -414,9 +440,9 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
           {/* Personalization prompt when sowing date is missing */}
           {stage.days_after_sowing === null && (
-            <div className="rounded-2xl border border-[#CFC3CE] bg-white px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-[#4C444D]">
-                <Calendar className="h-4 w-4 text-[#166534] shrink-0" />
+            <div className="rounded-2xl border border-[#C9C4B0] bg-white px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-[#495238]">
+                <Calendar className="h-4 w-4 text-[#556B2F] shrink-0" />
                 <span>
                   {lang === "mr"
                     ? "अचूक पीक अवस्था व खत वेळापत्रकासाठी लागवड तारीख भरा."
@@ -428,7 +454,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
               <button
                 type="button"
                 onClick={onEdit}
-                className="shrink-0 rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-3 py-1.5 text-xs font-semibold text-[#260337] hover:bg-[#F4ECF1]"
+                className="shrink-0 rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-3 py-1.5 text-xs font-semibold text-[#556B2F] hover:bg-[#EAD9B5]"
               >
                 {t.editFarm}
               </button>
@@ -437,19 +463,19 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           {/* Top Decision Hero Card */}
           <section aria-labelledby="hero-decision-heading" className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-semibold text-[#4C444D]">{t.topDecision}</span>
-              <span className="font-mono text-xs text-[#4C444D] tabular-nums">
+              <span className="text-xs font-semibold text-[#495238]">{t.topDecision}</span>
+              <span className="font-mono text-xs text-[#495238] tabular-nums">
                 {location.district_names[lang]} · KVK {location.kvk.phone}
               </span>
             </div>
 
-            <article className="rounded-3xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
+            <article className="rounded-3xl bg-[#556B2F] text-white p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E2EFE9] text-[#1E3F31] px-3 py-1 text-xs font-semibold">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   {topAlert ? t.priorityWeather : t.priorityStage}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E2EFE9] text-[#1E3F31] px-3 py-1 text-xs font-semibold">
                   <Check className="h-3.5 w-3.5" />
                   {heroConfidenceLabel}
                 </span>
@@ -471,7 +497,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                 <button
                   type="button"
                   onClick={() => speakText("hero", `${heroTitle}. ${heroMessage}`)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-white text-[#260337] text-sm font-semibold hover:bg-[#FAF1F7] active:scale-[0.99] transition-transform"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-white text-[#556B2F] text-sm font-semibold hover:bg-[#F1EDE1] active:scale-[0.99] transition-transform"
                 >
                   {speakingKey === "hero" ? (
                     <>
@@ -499,16 +525,16 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           {/* Interactive Today's Checklist */}
           <section aria-labelledby="checklist-heading" className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <h2 id="checklist-heading" className="text-lg font-bold text-[#1E1A1E] flex items-center gap-2">
-                <Leaf className="h-4 w-4 text-[#260337]" />
+              <h2 id="checklist-heading" className="text-lg font-bold text-[#1F2414] flex items-center gap-2">
+                <Leaf className="h-4 w-4 text-[#556B2F]" />
                 {t.todaysChecklist}
               </h2>
-              <span className="rounded-full bg-[#F4ECF1] px-2.5 py-0.5 font-mono text-xs font-medium text-[#4C444D] tabular-nums">
+              <span className="rounded-full bg-[#EAD9B5] px-2.5 py-0.5 font-mono text-xs font-medium text-[#495238] tabular-nums">
                 {completedCount}/{localizedActions.length} {t.tasks}
               </span>
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#CFC3CE] divide-y divide-[#CFC3CE]">
+            <div className="rounded-2xl bg-white border border-[#C9C4B0] divide-y divide-[#C9C4B0]">
               {localizedActions.map((act, idx) => {
                 const done = !!checkedTasks[idx];
                 return (
@@ -523,8 +549,8 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                       <span
                         className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-colors ${
                           done
-                            ? "bg-[#260337] border-[#260337] text-white"
-                            : "border-[#260337] bg-white text-transparent"
+                            ? "bg-[#556B2F] border-[#556B2F] text-white"
+                            : "border-[#556B2F] bg-white text-transparent"
                         }`}
                       >
                         <Check className="h-4 w-4" />
@@ -535,16 +561,16 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                       <div className="flex items-start justify-between gap-2">
                         <h3
                           className={`text-sm sm:text-base font-semibold leading-snug ${
-                            done ? "line-through text-[#4C444D]" : "text-[#1E1A1E]"
+                            done ? "line-through text-[#495238]" : "text-[#1F2414]"
                           }`}
                         >
                           {act}
                         </h3>
-                        <span className="shrink-0 rounded-full bg-[#DCFCE7] text-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold">
+                        <span className="shrink-0 rounded-full bg-[#E2EFE9] text-[#1E3F31] px-2.5 py-0.5 text-[11px] font-semibold">
                           {t.verified}
                         </span>
                       </div>
-                      <p className="font-mono text-[11px] text-[#4C444D]">
+                      <p className="font-mono text-[11px] text-[#495238]">
                         {stage.stage_names[lang]} · {stage.trust.source}
                       </p>
                     </div>
@@ -553,7 +579,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                       type="button"
                       aria-label={`${t.listen}: ${act}`}
                       onClick={() => speakText(`task-${idx}`, act)}
-                      className="w-11 h-11 rounded-full bg-[#FAF1F7] border border-[#CFC3CE] text-[#260337] flex items-center justify-center shrink-0 hover:bg-[#F4ECF1] transition-colors"
+                      className="w-11 h-11 rounded-full bg-[#F1EDE1] border border-[#C9C4B0] text-[#556B2F] flex items-center justify-center shrink-0 hover:bg-[#EAD9B5] transition-colors"
                     >
                       {speakingKey === `task-${idx}` ? (
                         <VolumeX className="h-4 w-4" />
@@ -569,46 +595,75 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
           {/* Compact At-a-Glance Summary Tiles (tap to open full module) */}
           <section aria-label="Farm summary" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* 1. Weather Summary */}
-            <div className="rounded-2xl border border-[#CFC3CE] bg-white p-4 space-y-2">
+            {/* 1. Weather Summary (tap to expand details) */}
+            <button
+              type="button"
+              onClick={() => setWeatherExpanded((prev) => !prev)}
+              aria-expanded={weatherExpanded}
+              className="rounded-2xl border border-[#C9C4B0] bg-white p-4 text-left space-y-2 hover:bg-[#F1EDE1] transition-colors"
+            >
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E1A1E]">
-                  <CloudRain className="h-4 w-4 text-[#260337]" />
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1F2414]">
+                  <CloudRain className="h-4 w-4 text-[#556B2F]" />
                   {t.weatherTitle}
                 </span>
-                <span className="font-mono text-[11px] text-[#4C444D] tabular-nums">
-                  {weather.alerts.length > 0 ? `${weather.alerts.length} alert` : "OK"}
+                <span className="font-mono text-[11px] text-[#495238] tabular-nums">
+                  {emergencyAlerts.length > 0
+                    ? `${emergencyAlerts.length} ${lang === "mr" ? "सूचना" : lang === "hi" ? "अलर्ट" : "alert"}`
+                    : lang === "mr"
+                    ? "सुरक्षित"
+                    : lang === "hi"
+                    ? "सामान्य"
+                    : "OK"}
                 </span>
               </div>
-              <div className="font-mono text-sm font-bold text-[#1E1A1E] tabular-nums">
+              <div className="font-mono text-sm font-bold text-[#1F2414] tabular-nums">
                 {weather.current_temp_c !== null ? `${weather.current_temp_c}°C` : "—"} ·{" "}
-                {weather.rain_next_72h_mm !== null ? `${weather.rain_next_72h_mm} mm` : "—"} ·{" "}
-                {weather.max_wind_kmh !== null ? `${weather.max_wind_kmh} km/h` : "—"}
+                {weather.rain_next_72h_mm !== null
+                  ? `${weather.rain_next_72h_mm} ${lang === "mr" ? "मिमी" : lang === "hi" ? "मिमी" : "mm"}`
+                  : "—"}{" "}
+                ·{" "}
+                {weather.max_wind_kmh !== null
+                  ? `${weather.max_wind_kmh} ${lang === "mr" ? "किमी/तास" : lang === "hi" ? "किमी/घंटा" : "km/h"}`
+                  : "—"}
               </div>
-              {weather.alerts[0] ? (
-                <p className="text-xs font-medium text-[#78350F]">{weather.alerts[0].title}</p>
+              {emergencyAlerts[0] ? (
+                <p className="text-xs font-medium text-[#6D2812]">{emergencyAlerts[0].title}</p>
               ) : (
-                <p className="text-xs text-[#4C444D]">{t.noWeatherRisks}</p>
+                <p className="text-xs text-[#495238]">{t.noWeatherRisks}</p>
               )}
-            </div>
+              {weatherExpanded && (
+                <div className="pt-2 border-t border-[#C9C4B0] grid grid-cols-2 gap-1.5 text-[11px] font-mono text-[#495238] tabular-nums">
+                  <span>
+                    {lang === "mr" ? "३ दिवस कमाल:" : lang === "hi" ? "3-दिन अधिकतम:" : "3d max:"}{" "}
+                    {weather.max_temp_next_3d_c !== null ? `${weather.max_temp_next_3d_c}°C` : "—"}
+                  </span>
+                  <span>
+                    {lang === "mr" ? "३० दिवस सरासरी:" : lang === "hi" ? "30-दिन औसत:" : "30d avg:"}{" "}
+                    {weather.hist_30d_avg_temp_c !== null ? `${weather.hist_30d_avg_temp_c}°C` : "—"}
+                  </span>
+                </div>
+              )}
+            </button>
 
             {/* 2. Stage NPK Summary -> Inputs tab */}
             <button
               type="button"
               onClick={() => navigateTo("inputs")}
-              className="rounded-2xl border border-[#CFC3CE] bg-white p-4 text-left space-y-2 hover:bg-[#FAF1F7] transition-colors"
+              className="rounded-2xl border border-[#C9C4B0] bg-white p-4 text-left space-y-2 hover:bg-[#F1EDE1] transition-colors"
             >
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E1A1E]">
-                  <FlaskConical className="h-4 w-4 text-[#166534]" />
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1F2414]">
+                  <FlaskConical className="h-4 w-4 text-[#556B2F]" />
                   {t.npkTitle}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#260337]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#556B2F]" />
               </div>
-              <div className="font-mono text-sm font-bold text-[#1E1A1E] tabular-nums">
-                N {fertilizer.nitrogen_kg} · P {fertilizer.phosphorus_kg} · K {fertilizer.potassium_kg} kg
+              <div className="font-mono text-sm font-bold text-[#1F2414] tabular-nums">
+                N {fertilizer.nitrogen_kg} · P {fertilizer.phosphorus_kg} · K {fertilizer.potassium_kg}{" "}
+                {lang === "mr" || lang === "hi" ? "किलो" : "kg"}
               </div>
-              <p className="text-xs text-[#4C444D]">
+              <p className="text-xs text-[#495238]">
                 {fertilizer.area_acres.toFixed(1)} {t.acres} ({nPerAcre}/{pPerAcre}/{kPerAcre} {t.perAcre})
               </p>
             </button>
@@ -617,22 +672,23 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
             <button
               type="button"
               onClick={() => setActiveTab("mandi")}
-              className="rounded-2xl border border-[#CFC3CE] bg-white p-4 text-left space-y-2 hover:bg-[#FAF1F7] transition-colors"
+              className="rounded-2xl border border-[#C9C4B0] bg-white p-4 text-left space-y-2 hover:bg-[#F1EDE1] transition-colors"
             >
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E1A1E]">
-                  <Store className="h-4 w-4 text-[#166534]" />
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#1F2414]">
+                  <Store className="h-4 w-4 text-[#556B2F]" />
                   {t.nearbyMandis}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#260337]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#556B2F]" />
               </div>
               {mandi.nearby_mandis[0] && (
                 <>
-                  <div className="text-sm font-bold text-[#1E1A1E] truncate">
+                  <div className="text-sm font-bold text-[#1F2414] truncate">
                     {mandi.nearby_mandis[0].name}
                   </div>
-                  <p className="font-mono text-xs text-[#4C444D] tabular-nums">
-                    {mandi.nearby_mandis[0].distance_km} km · {t.transportPrefix}₹
+                  <p className="font-mono text-xs text-[#495238] tabular-nums">
+                    {mandi.nearby_mandis[0].distance_km}{" "}
+                    {lang === "mr" || lang === "hi" ? "किमी" : "km"} · {t.transportPrefix}₹
                     {mandi.nearby_mandis[0].est_transport_cost_per_qtl_inr}
                     {t.transportPerQtl}
                   </p>
@@ -659,7 +715,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       {activeTab === "reach" && <ReachPanel lang={lang} farm={data} onNavigateTab={navigateTo} />}
       {activeTab === "more" && (
         <div className="space-y-4">
-          <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-[#CFC3CE] bg-white p-1.5">
+          <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-[#C9C4B0] bg-white p-1.5">
             {MORE_TABS.map((sub) => {
               const Icon = sub.icon;
               const active = moreTab === sub.id;
@@ -669,7 +725,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                   type="button"
                   onClick={() => setMoreTab(sub.id)}
                   className={`inline-flex items-center gap-1.5 rounded-full min-h-[42px] px-4 py-1.5 text-xs font-semibold transition-colors ${
-                    active ? "bg-[#260337] text-white" : "bg-[#FAF1F7] text-[#4C444D] hover:bg-[#F4ECF1]"
+                    active ? "bg-[#556B2F] text-white" : "bg-[#F1EDE1] text-[#495238] hover:bg-[#EAD9B5]"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -687,13 +743,13 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       {/* Sticky Mobile Bottom Nav (5 core destinations) */}
       <nav
         aria-label="Primary mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 sm:hidden bg-white border-t border-[#CFC3CE] px-3 py-2 flex items-center justify-around gap-1"
+        className="fixed bottom-0 left-0 right-0 z-30 sm:hidden bg-white border-t border-[#C9C4B0] px-3 py-2 flex items-center justify-around gap-1"
       >
         <button
           type="button"
           onClick={() => setActiveTab("overview")}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "overview" ? "text-[#260337]" : "text-[#4C444D]"
+            activeTab === "overview" ? "text-[#556B2F]" : "text-[#495238]"
           }`}
         >
           <LayoutDashboard className="h-5 w-5" />
@@ -704,7 +760,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           type="button"
           onClick={() => setActiveTab("disease")}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "disease" ? "text-[#260337]" : "text-[#4C444D]"
+            activeTab === "disease" ? "text-[#556B2F]" : "text-[#495238]"
           }`}
         >
           <Camera className="h-5 w-5" />
@@ -714,7 +770,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
         <button
           type="button"
           onClick={() => setActiveTab("reach")}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 rounded-full bg-[#260337] text-white text-sm font-semibold shadow-sm"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 rounded-full bg-[#556B2F] text-white text-sm font-semibold shadow-sm"
         >
           <Mic className="h-4 w-4" />
           <span>{PRIMARY_TABS[2].labels[lang]}</span>
@@ -724,7 +780,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           type="button"
           onClick={() => setActiveTab("mandi")}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "mandi" ? "text-[#260337]" : "text-[#4C444D]"
+            activeTab === "mandi" ? "text-[#556B2F]" : "text-[#495238]"
           }`}
         >
           <Store className="h-5 w-5" />
@@ -735,7 +791,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
           type="button"
           onClick={() => setActiveTab("more")}
           className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "more" ? "text-[#260337]" : "text-[#4C444D]"
+            activeTab === "more" ? "text-[#556B2F]" : "text-[#495238]"
           }`}
         >
           <Grid2x2 className="h-5 w-5" />

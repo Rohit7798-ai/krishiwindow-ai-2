@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Wix_Madefor_Display, Instrument_Sans, Red_Hat_Mono } from "next/font/google";
+import { Wix_Madefor_Display, Instrument_Sans, Noto_Sans_Devanagari, Red_Hat_Mono } from "next/font/google";
 import "./globals.css";
 
 const wixDisplay = Wix_Madefor_Display({
@@ -12,6 +12,12 @@ const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
+});
+
+const notoDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-devanagari",
 });
 
 const redHatMono = Red_Hat_Mono({
@@ -27,7 +33,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#260337",
+  themeColor: "#556B2F",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -35,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${wixDisplay.variable} ${instrumentSans.variable} ${redHatMono.variable}`}
+      className={`${wixDisplay.variable} ${instrumentSans.variable} ${notoDevanagari.variable} ${redHatMono.variable}`}
     >
       <body className="min-h-screen bg-surface text-on-surface font-sans antialiased">{children}</body>
     </html>

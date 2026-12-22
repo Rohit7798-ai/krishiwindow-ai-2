@@ -13,7 +13,7 @@ def _detect_intent(text: str) -> str:
         return "mandi"
     if any(k in lowered for k in ("rain", "weather", "wind", "spray", "पाऊस", "हवामान", "वारा", "मौसम", "बारिश")):
         return "weather"
-    if any(k in lowered for k in ("fertilizer", "npk", "urea", "dose", "खत", "मात्रा", "उर्वरक")):
+    if any(k in lowered for k in ("fertilizer", "npk", "urea", "dose", "खत", "मात्रा", "उर्वरक", "खाद")):
         return "fertilizer"
     if any(
         k in lowered
@@ -35,6 +35,15 @@ def _detect_intent(text: str) -> str:
             "कीड",
             "करपा",
             "बोंडअळी",
+            "फुलकिडे",
+            "ठिपके",
+            "धब्बा",
+            "पत्ती",
+            "झुलसा",
+            "कीट",
+            "सुंडी",
+            "पनामा",
+            "सिगाटोका",
         )
     ):
         return "disease"
@@ -76,16 +85,18 @@ async def build_whatsapp_reply(
         best = advisor.best_mandi
         sos = advisor.sell_or_store
         if lang == "mr":
+            rec_mr = "विक्री करा" if sos.recommendation.upper() == "SELL" else "साठवा / थांबा"
             reply = (
                 f"[{crop_name} · {dist_name}] सर्वोत्तम मंडी: {best.name} "
                 f"(निव्वळ दर ₹{best.net_price_per_qtl_inr}/क्विंटल, अंतर {best.distance_km} किमी). "
-                f"सल्ला: {sos.recommendation} — {sos.rationale}"
+                f"सल्ला: {rec_mr}. पुढील महिन्याचा अंदाजित भाव ₹{sos.next_month_avg_inr}/क्विंटल आहे."
             )
         elif lang == "hi":
+            rec_hi = "बेचें" if sos.recommendation.upper() == "SELL" else "भंडारण करें / रोकें"
             reply = (
                 f"[{crop_name} · {dist_name}] सर्वश्रेष्ठ मंडी: {best.name} "
                 f"(शुद्ध भाव ₹{best.net_price_per_qtl_inr}/क्विंटल, दूरी {best.distance_km} किमी). "
-                f"सलाह: {sos.recommendation} — {sos.rationale}"
+                f"सलाह: {rec_hi}। अगले महीने का अनुमानित औसत भाव ₹{sos.next_month_avg_inr}/क्विंटल है।"
             )
         else:
             reply = (
@@ -105,15 +116,87 @@ async def build_whatsapp_reply(
                 symptoms_text=message_text,
             ),
         )
-        if scan.candidates and not scan.requires_kvk_referral:
-            top = scan.candidates[0]
-            steps = "; ".join(top.treatment_steps[:2])
+        matched_top = scan.candidates[0] if (scan.candidates and not scan.requires_kvk_referral) else None
+        if not matched_top:
+            msg_norm = message_text.strip()
+            for dis in crop_cfg.get("diseases", []):
+                dis_mr = dis.get("names", {}).get("mr", "")
+                dis_hi = dis.get("names", {}).get("hi", "")
+                if (dis_mr and dis_mr in msg_norm) or (dis_hi and dis_hi in msg_norm) or any(
+                    kw in msg_norm for kw in ("करपा", "ठिपके", "फुलकिडे", "बोंडअळी", "पनामा", "सिगाटोका") if kw in dis_mr
+                ):
+                    matched_top = type("Match", (), {
+                        "names": dis["names"],
+                        "confidence_level": "medium",
+                        "treatment_steps": dis.get("treatment_steps", []),
+                    })()
+                    break
+
+        if matched_top:
+            top = matched_top
+            step_i18n = {
+                "Stop overhead irrigation and improve field drainage.": {
+                    "mr": "तुषार सिंचन थांबवा आणि पाण्याचा निचरा करा.",
+                    "hi": "ऊपरी सिंचाई रोकें और जल निकासी सुधारें।",
+                },
+                "Remove heavily blighted leaves if localized.": {
+                    "mr": "जास्त खराब झालेली पाने काढून टाका.",
+                    "hi": "अत्यधिक झुलसी पत्तियाँ हटा दें।",
+                },
+                "Install blue sticky traps at 6–8/acre and plant 2 rows of maize as a barrier crop around the plot.": {
+                    "mr": "एकरी ६–८ निळे चिकट सापळे लावा व भोवती मक्याच्या २ रांगा लावा.",
+                    "hi": "प्रति एकड़ 6–8 नीले चिपचिपे ट्रैप लगाएँ।",
+                },
+                "Avoid spraying during high wind (>15 km/h).": {
+                    "mr": "जास्त वाऱ्यात (>१५ किमी/तास) फवारणी टाळा.",
+                    "hi": "तेज़ हवा (>15 किमी/घंटा) में छिड़काव न करें।",
+                },
+                "Collect and destroy rosette flowers and fallen squares.": {
+                    "mr": "डोमकळी फुले व गळालेल्या पात्या नष्ट करा.",
+                    "hi": "रोसेट फूल और गिरी हुई कलियाँ नष्ट करें।",
+                },
+                "Install pheromone traps at 2/acre for monitoring and mass trapping.": {
+                    "mr": "एकरी २ कामगंध सापळे लावा.",
+                    "hi": "प्रति एकड़ 2 फेरोमोन ट्रैप लगाएँ।",
+                },
+                "Place 6–8 yellow sticky traps per acre.": {
+                    "mr": "एकरी ६–८ पिवळे चिकट सापळे लावा.",
+                    "hi": "प्रति एकड़ 6–8 पीले चिपचिपे ट्रैप लगाएँ।",
+                },
+                "Avoid unnecessary broad-spectrum sprays that kill ladybird beetles.": {
+                    "mr": "मित्र कीटक नष्ट करणारी तीव्र फवारणी टाळा.",
+                    "hi": "मित्र कीट नष्ट करने वाले तीव्र छिड़काव से बचें।",
+                },
+                "Prune and safely remove severely infected lower leaves to improve airflow.": {
+                    "mr": "जास्त रोगट खालची पाने कापून नष्ट करा.",
+                    "hi": "अत्यधिक संक्रमित निचली पत्तियाँ काटकर नष्ट करें।",
+                },
+                "Ensure field drainage to reduce humidity around the canopy.": {
+                    "mr": "पाण्याचा निचरा करून आर्द्रता कमी करा.",
+                    "hi": "नमी कम करने के लिए जल निकासी करें।",
+                },
+                "Isolate affected plants; do not move soil or irrigation water from infected patches to healthy rows.": {
+                    "mr": "रोगट झाडे वेगळी करा व पाणी निरोगी रांगेत जाऊ देऊ नका.",
+                    "hi": "संक्रमित पौधों को अलग करें और पानी स्वस्थ कतारों में न जाने दें।",
+                },
+                "Uproot and destroy confirmed infected mats away from the field.": {
+                    "mr": "रोगट झाडे मुळासकट उपटून शेताबाहेर नष्ट करा.",
+                    "hi": "संक्रमित पौधों को उखाड़कर खेत से बाहर नष्ट करें।",
+                },
+            }
+            loc_steps = [
+                step_i18n.get(s, {}).get(lang, s) if lang in ("mr", "hi") else s
+                for s in top.treatment_steps[:2]
+            ]
+            steps = " ".join(loc_steps)
+            conf_mr = {"high": "उच्च", "medium": "मध्यम", "low": "कमी"}.get(top.confidence_level, top.confidence_level)
+            conf_hi = {"high": "उच्च", "medium": "मध्यम", "low": "कम"}.get(top.confidence_level, top.confidence_level)
             if lang == "mr":
-                reply = f"[{crop_name}] संभाव्य समस्या: {top.names['mr']} ({top.confidence_level}). उपाय: {steps}. अधिक मदतीसाठी: {kvk_line}"
+                reply = f"[{crop_name}] संभाव्य समस्या: {top.names['mr']} ({conf_mr} खात्री). उपाय: {steps} अधिक मदतीसाठी: {kvk_line}"
             elif lang == "hi":
-                reply = f"[{crop_name}] संभावित समस्या: {top.names['hi']} ({top.confidence_level}). उपाय: {steps}. सहायता: {kvk_line}"
+                reply = f"[{crop_name}] संभावित समस्या: {top.names['hi']} ({conf_hi} विश्वास). उपाय: {steps} सहायता: {kvk_line}"
             else:
-                reply = f"[{crop_name}] Top match: {top.names['en']} ({top.confidence_level}). Action: {steps}. KVK: {kvk_line}"
+                reply = f"[{crop_name}] Top match: {top.names['en']} ({top.confidence_level}). Action: {steps} KVK: {kvk_line}"
         else:
             if lang == "mr":
                 reply = f"[{crop_name}] लक्षणे स्पष्ट नाहीत. कृपया पानाचा स्पष्ट फोटो पाठवा किंवा संपर्क साधा: {kvk_line}"
@@ -168,7 +251,7 @@ async def build_whatsapp_reply(
         elif lang == "hi":
             reply = (
                 f"KrishiWindow AI 2.0 ({dist_name} · {crop_name}): "
-                "मंडी भाव ('भाव'), रोग ('रोग'), खाद ('खत') या मौसम ('मौसम') पूछने के लिए संदेश भेजें।"
+                "मंडी भाव ('भाव'), रोग ('रोग'), खाद ('खाद') या मौसम ('मौसम') पूछने के लिए संदेश भेजें।"
             )
         else:
             reply = (

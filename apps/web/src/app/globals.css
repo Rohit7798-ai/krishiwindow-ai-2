@@ -1,43 +1,43 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #260337;
-  --color-on-primary: #ffffff;
-  --color-primary-container: #3d1a4d;
-  --color-on-primary-container: #ffffff;
+  --color-primary: #556B2F;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #354414;
+  --color-on-primary-container: #FFFFFF;
 
-  --color-secondary: #166534;
-  --color-on-secondary: #ffffff;
-  --color-secondary-container: #dcfce7;
-  --color-on-secondary-container: #14532d;
+  --color-secondary: #929B55;
+  --color-on-secondary: #2E2E2E;
+  --color-secondary-container: #F4B400;
+  --color-on-secondary-container: #354414;
 
-  --color-surface: #fff7fb;
-  --color-on-surface: #1e1a1e;
-  --color-on-surface-variant: #4c444d;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #faf1f7;
-  --color-surface-container: #f4ecf1;
-  --color-surface-container-high: #eee6eb;
+  --color-surface: #F7F4EC;
+  --color-on-surface: #1F2414;
+  --color-on-surface-variant: #495238;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F1EDE1;
+  --color-surface-container: #EAD9B5;
+  --color-surface-container-high: #E3DEC9;
 
-  --color-outline: #7d747e;
-  --color-outline-variant: #cfc3ce;
+  --color-outline: #6E755B;
+  --color-outline-variant: #C9C4B0;
 
-  --color-success: #15803d;
-  --color-on-success: #ffffff;
-  --color-success-container: #dcfce7;
-  --color-on-success-container: #14532d;
+  --color-success: #477A65;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #E2EFE9;
+  --color-on-success-container: #1E3F31;
 
-  --color-warning: #b45309;
-  --color-on-warning: #ffffff;
-  --color-warning-container: #fef3c7;
-  --color-on-warning-container: #78350f;
+  --color-warning: #C65D36;
+  --color-on-warning: #111111;
+  --color-warning-container: #FCE8E0;
+  --color-on-warning-container: #6D2812;
 
-  --color-error: #ba1a1a;
-  --color-error-container: #ffdad6;
-  --color-on-error-container: #93000a;
+  --color-error: #C65D36;
+  --color-error-container: #FCE8E0;
+  --color-on-error-container: #6D2812;
 
   --font-display: var(--font-display), "Wix Madefor Display", sans-serif;
-  --font-sans: var(--font-sans), "Instrument Sans", system-ui, sans-serif;
+  --font-sans: var(--font-sans), var(--font-devanagari), "Instrument Sans", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-mono: var(--font-mono), "Red Hat Mono", monospace;
 }
 
@@ -46,8 +46,8 @@
 }
 
 body {
-  background-color: #fff7fb;
-  color: #1e1a1e;
+  background-color: #F7F4EC;
+  color: #1F2414;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,6 +10,7 @@ import {
   Navigation,
   Ruler,
   Sprout,
+  X,
 } from "lucide-react";
 import { AREA_UNITS, CROPS, DISTRICTS } from "@/lib/reference";
 import type { AreaUnit, CropId, DistrictId, FarmOnboardingInput, Lang } from "@/lib/types";
@@ -20,6 +21,7 @@ interface Props {
   loading: boolean;
   error: string | null;
   onSubmit: (input: FarmOnboardingInput) => void;
+  onCancel?: () => void;
 }
 
 const LABELS: Record<Lang, Record<string, string>> = {
@@ -45,6 +47,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     area: "Cultivated Land Area",
     next: "Next",
     back: "Back",
+    cancel: "Cancel",
     submit: "Open My Farm Dashboard",
     submitting: "Preparing Your Farm...",
     areaErr: "Please enter a cultivated area greater than 0.",
@@ -72,6 +75,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     area: "लागवड क्षेत्र",
     next: "पुढे",
     back: "मागे",
+    cancel: "रद्द करा",
     submit: "माझा डॅशबोर्ड उघडा",
     submitting: "माहिती तयार होत आहे...",
     areaErr: "कृपया ० पेक्षा जास्त क्षेत्रफळ भरा.",
@@ -99,6 +103,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     area: "खेती का क्षेत्रफल",
     next: "आगे",
     back: "पीछे",
+    cancel: "रद्द करें",
     submit: "मेरा डैशबोर्ड खोलें",
     submitting: "जानकारी तैयार हो रही है...",
     areaErr: "कृपया 0 से अधिक क्षेत्रफल दर्ज करें।",
@@ -106,7 +111,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
   },
 };
 
-export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Props) {
+export function FarmOnboarding({ lang, initial, loading, error, onSubmit, onCancel }: Props) {
   const t = LABELS[lang];
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [district, setDistrict] = useState<DistrictId>(initial?.district ?? "nashik");
@@ -117,8 +122,8 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
   const [areaUnit, setAreaUnit] = useState<AreaUnit>(initial?.area_unit ?? "acre");
   const [villageName, setVillageName] = useState<string>(initial?.village_name ?? "");
   const [coords, setCoords] = useState<{ lat: number; lon: number; source: "gps" | "manual" } | null>(
-    initial?.latitude && initial?.longitude
-      ? { lat: initial.latitude, lon: initial.longitude, source: initial.location_source }
+    initial?.location_source === "gps" && initial?.latitude && initial?.longitude
+      ? { lat: initial.latitude, lon: initial.longitude, source: "gps" }
       : null
   );
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -126,6 +131,9 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
   const [areaError, setAreaError] = useState<string | null>(null);
 
   const handleDistrictChange = (nextDistrict: DistrictId) => {
+    if (nextDistrict !== district) {
+      setVillageName("");
+    }
     setDistrict(nextDistrict);
     const firstTaluka = DISTRICTS[nextDistrict].talukas[0].id;
     setTaluka(firstTaluka);
@@ -215,34 +223,46 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
   return (
     <form
       onSubmit={handleSubmit}
-      className="mx-auto max-w-xl rounded-3xl border border-[#CFC3CE] bg-white p-5 sm:p-6 space-y-6"
+      className="mx-auto max-w-xl rounded-3xl border border-[#C9C4B0] bg-white p-5 sm:p-6 space-y-6"
     >
       {/* Progress Header */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-3 py-1 font-mono text-xs font-semibold text-[#260337] tabular-nums">
+          <span className="rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-3 py-1 font-mono text-xs font-semibold text-[#556B2F] tabular-nums">
             {t.stepOf} {step} {t.of} 3
           </span>
-          <div className="flex items-center gap-1.5">
-            {[1, 2, 3].map((s) => (
-              <span
-                key={s}
-                className={`h-2 rounded-full transition-all ${
-                  s <= step ? "w-7 bg-[#260337]" : "w-3 bg-[#E8E0E6]"
-                }`}
-              />
-            ))}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3].map((s) => (
+                <span
+                  key={s}
+                  className={`h-2 rounded-full transition-all ${
+                    s <= step ? "w-7 bg-[#556B2F]" : "w-3 bg-[#DAD4BE]"
+                  }`}
+                />
+              ))}
+            </div>
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="ml-1 inline-flex items-center gap-1 rounded-full border border-[#C9C4B0] bg-[#F1EDE1] px-2.5 py-1 text-xs font-semibold text-[#495238] hover:bg-[#EAD9B5]"
+              >
+                <X className="h-3.5 w-3.5" />
+                {t.cancel}
+              </button>
+            )}
           </div>
         </div>
-        <h2 className="font-display text-2xl font-bold text-[#1E1A1E]">{stepTitle}</h2>
-        <p className="text-sm text-[#4C444D]">{stepSub}</p>
+        <h2 className="font-display text-2xl font-bold text-[#1F2414]">{stepTitle}</h2>
+        <p className="text-sm text-[#495238]">{stepSub}</p>
       </div>
 
       {/* STEP 1: Location */}
       {step === 1 && (
         <div className="space-y-5">
           <div>
-            <label className="block text-sm font-semibold text-[#1E1A1E] mb-2">{t.district}</label>
+            <label className="block text-sm font-semibold text-[#1F2414] mb-2">{t.district}</label>
             <div className="grid grid-cols-3 gap-2.5">
               {(Object.keys(DISTRICTS) as DistrictId[]).map((dId) => (
                 <button
@@ -252,8 +272,8 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                   aria-pressed={district === dId}
                   className={`min-h-[48px] rounded-full border px-3 py-2.5 text-sm font-semibold transition-colors ${
                     district === dId
-                      ? "border-[#260337] bg-[#260337] text-white"
-                      : "border-[#CFC3CE] bg-[#FAF1F7] text-[#1E1A1E] hover:bg-[#F4ECF1]"
+                      ? "border-[#556B2F] bg-[#556B2F] text-white"
+                      : "border-[#C9C4B0] bg-[#F1EDE1] text-[#1F2414] hover:bg-[#EAD9B5]"
                   }`}
                 >
                   {DISTRICTS[dId].names[lang]}
@@ -263,7 +283,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
           </div>
 
           <div>
-            <label htmlFor="taluka-select" className="block text-sm font-semibold text-[#1E1A1E] mb-1.5">
+            <label htmlFor="taluka-select" className="block text-sm font-semibold text-[#1F2414] mb-1.5">
               {t.taluka}
             </label>
             <select
@@ -273,7 +293,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                 setTaluka(e.target.value);
                 setCoords(null);
               }}
-              className="min-h-[48px] w-full rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] px-4 py-2.5 text-sm font-medium text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2.5 text-sm font-medium text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
             >
               {DISTRICTS[district].talukas.map((tk) => (
                 <option key={tk.id} value={tk.id}>
@@ -284,8 +304,8 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
           </div>
 
           <div className="space-y-2.5">
-            <label className="flex items-center gap-1.5 text-sm font-semibold text-[#1E1A1E]">
-              <MapPin className="h-4 w-4 text-[#260337]" />
+            <label className="flex items-center gap-1.5 text-sm font-semibold text-[#1F2414]">
+              <MapPin className="h-4 w-4 text-[#556B2F]" />
               {t.location}
             </label>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -293,12 +313,12 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                 type="button"
                 onClick={handleDetectGps}
                 disabled={gpsLoading}
-                className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full border border-[#260337] bg-[#FAF1F7] px-4 py-2.5 text-xs font-semibold text-[#260337] hover:bg-[#F4ECF1] disabled:opacity-60 transition-colors"
+                className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full border border-[#556B2F] bg-[#F1EDE1] px-4 py-2.5 text-xs font-semibold text-[#556B2F] hover:bg-[#EAD9B5] disabled:opacity-60 transition-colors"
               >
                 {gpsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
                 {gpsLoading ? t.gpsDetecting : t.gpsBtn}
               </button>
-              <span className="rounded-full bg-[#DCFCE7] text-[#14532D] px-3 py-1 text-xs font-semibold">
+              <span className="rounded-full bg-[#E2EFE9] text-[#1E3F31] px-3 py-1 text-xs font-semibold">
                 {coords ? t.gpsLocked : t.talukaCenter}
               </span>
             </div>
@@ -307,10 +327,10 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
               value={villageName}
               onChange={(e) => setVillageName(e.target.value)}
               placeholder={t.villagePlaceholder}
-              className="min-h-[48px] w-full rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] px-4 py-2.5 text-sm text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+              className="min-h-[48px] w-full rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2.5 text-sm text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
             />
             {gpsError && (
-              <p className="rounded-xl border border-[#B45309]/30 bg-[#FEF3C7] px-3 py-2 text-xs font-medium text-[#78350F]">
+              <p className="rounded-xl border border-[#C65D36]/30 bg-[#FCE8E0] px-3 py-2 text-xs font-medium text-[#6D2812]">
                 {gpsError}
               </p>
             )}
@@ -322,7 +342,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
       {step === 2 && (
         <div className="space-y-5">
           <div className="space-y-2.5">
-            <label className="block text-sm font-semibold text-[#1E1A1E]">{t.crop}</label>
+            <label className="block text-sm font-semibold text-[#1F2414]">{t.crop}</label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {(Object.keys(CROPS) as CropId[]).map((cId) => (
                 <button
@@ -332,15 +352,15 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                   aria-pressed={cropId === cId}
                   className={`min-h-[68px] flex flex-col items-start justify-center rounded-2xl border p-3.5 text-left transition-colors ${
                     cropId === cId
-                      ? "border-[#260337] bg-[#260337] text-white"
-                      : "border-[#CFC3CE] bg-[#FAF1F7] text-[#1E1A1E] hover:bg-[#F4ECF1]"
+                      ? "border-[#556B2F] bg-[#556B2F] text-white"
+                      : "border-[#C9C4B0] bg-[#F1EDE1] text-[#1F2414] hover:bg-[#EAD9B5]"
                   }`}
                 >
                   <span className="flex items-center gap-1.5 font-semibold text-sm">
-                    <Sprout className={`h-4 w-4 ${cropId === cId ? "text-[#86EFAC]" : "text-[#260337]"}`} />
+                    <Sprout className={`h-4 w-4 ${cropId === cId ? "text-[#F4B400]" : "text-[#556B2F]"}`} />
                     {CROPS[cId].names[lang]}
                   </span>
-                  <span className={`mt-1 text-[11px] ${cropId === cId ? "text-white/80" : "text-[#4C444D]"}`}>
+                  <span className={`mt-1 text-[11px] ${cropId === cId ? "text-white/80" : "text-[#495238]"}`}>
                     {CROPS[cId].districtHint[lang]}
                   </span>
                 </button>
@@ -349,7 +369,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
           </div>
 
           <div>
-            <label htmlFor="sowing-date" className="block text-sm font-semibold text-[#1E1A1E] mb-1.5">
+            <label htmlFor="sowing-date" className="block text-sm font-semibold text-[#1F2414] mb-1.5">
               {t.sowing}
             </label>
             <input
@@ -357,13 +377,13 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
               type="date"
               value={sowingDate}
               onChange={(e) => setSowingDate(e.target.value)}
-              className="min-h-[48px] w-full sm:w-64 rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] px-4 py-2 text-sm text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+              className="min-h-[48px] w-full sm:w-64 rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2 text-sm text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="flex items-center gap-1.5 text-sm font-semibold text-[#1E1A1E] mb-1.5">
-              <Ruler className="h-4 w-4 text-[#260337]" />
+            <label className="flex items-center gap-1.5 text-sm font-semibold text-[#1F2414] mb-1.5">
+              <Ruler className="h-4 w-4 text-[#556B2F]" />
               {t.area}
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -377,12 +397,12 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
                   setAreaValue(e.target.value);
                   setAreaError(null);
                 }}
-                className="min-h-[48px] w-full sm:w-40 rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] px-4 py-2.5 font-mono text-sm font-semibold text-[#1E1A1E] tabular-nums focus:border-[#260337] focus:bg-white focus:outline-none"
+                className="min-h-[48px] w-full sm:w-40 rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2.5 font-mono text-sm font-semibold text-[#1F2414] tabular-nums focus:border-[#556B2F] focus:bg-white focus:outline-none"
               />
               <select
                 value={areaUnit}
                 onChange={(e) => setAreaUnit(e.target.value as AreaUnit)}
-                className="min-h-[48px] flex-1 rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] px-4 py-2.5 text-sm font-medium text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                className="min-h-[48px] flex-1 rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2.5 text-sm font-medium text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
               >
                 {AREA_UNITS.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -392,40 +412,40 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
               </select>
             </div>
             {numericArea > 0 && (
-              <p className="mt-2 font-mono text-xs text-[#4C444D] tabular-nums">
+              <p className="mt-2 font-mono text-xs text-[#495238] tabular-nums">
                 {previewAcres.toFixed(2)} {lang === "mr" ? "एकर" : lang === "hi" ? "एकड़" : "acres"} ·{" "}
                 {previewHectares.toFixed(2)} {lang === "mr" ? "हेक्टर" : lang === "hi" ? "हेक्टेयर" : "ha"} ·{" "}
                 {(previewAcres * 40).toFixed(0)} {lang === "mr" ? "गुंठे" : lang === "hi" ? "गुंठा" : "gunthas"}
               </p>
             )}
-            {areaError && <p className="mt-1.5 text-xs font-medium text-[#BA1A1A]">{areaError}</p>}
+            {areaError && <p className="mt-1.5 text-xs font-medium text-[#C65D36]">{areaError}</p>}
           </div>
         </div>
       )}
 
       {/* STEP 3: Confirm */}
       {step === 3 && (
-        <div className="rounded-2xl border border-[#CFC3CE] bg-[#FAF1F7] divide-y divide-[#CFC3CE] text-sm">
+        <div className="rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] divide-y divide-[#C9C4B0] text-sm">
           <div className="p-4 flex items-center justify-between">
-            <span className="text-[#4C444D]">{t.district} / {t.taluka}</span>
-            <span className="font-semibold text-[#1E1A1E]">
+            <span className="text-[#495238]">{t.district} / {t.taluka}</span>
+            <span className="font-semibold text-[#1F2414]">
               {selectedTalukaObj.names[lang]}, {DISTRICTS[district].names[lang]}
               {villageName.trim() ? ` (${villageName.trim()})` : ""}
             </span>
           </div>
           <div className="p-4 flex items-center justify-between">
-            <span className="text-[#4C444D]">{t.crop}</span>
-            <span className="font-semibold text-[#1E1A1E]">{CROPS[cropId].names[lang]}</span>
+            <span className="text-[#495238]">{t.crop}</span>
+            <span className="font-semibold text-[#1F2414]">{CROPS[cropId].names[lang]}</span>
           </div>
           <div className="p-4 flex items-center justify-between">
-            <span className="text-[#4C444D]">{t.sowing}</span>
-            <span className="font-mono text-xs font-semibold text-[#1E1A1E] tabular-nums">
+            <span className="text-[#495238]">{t.sowing}</span>
+            <span className="font-mono text-xs font-semibold text-[#1F2414] tabular-nums">
               {sowingDate || t.notSet}
             </span>
           </div>
           <div className="p-4 flex items-center justify-between">
-            <span className="text-[#4C444D]">{t.area}</span>
-            <span className="font-mono font-semibold text-[#1E1A1E] tabular-nums">
+            <span className="text-[#495238]">{t.area}</span>
+            <span className="font-mono font-semibold text-[#1F2414] tabular-nums">
               {previewAcres.toFixed(2)} {lang === "mr" ? "एकर" : lang === "hi" ? "एकड़" : "acres"}
             </span>
           </div>
@@ -433,7 +453,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
       )}
 
       {error && (
-        <div className="rounded-2xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-xs font-medium text-[#93000A]">
+        <div className="rounded-2xl border border-[#C65D36]/30 bg-[#FCE8E0] px-4 py-3 text-xs font-medium text-[#6D2812]">
           {error}
         </div>
       )}
@@ -444,7 +464,7 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
           <button
             type="button"
             onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-            className="min-h-[52px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#CFC3CE] bg-[#FAF1F7] px-5 text-sm font-semibold text-[#1E1A1E] hover:bg-[#F4ECF1]"
+            className="min-h-[52px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#C9C4B0] bg-[#F1EDE1] px-5 text-sm font-semibold text-[#1F2414] hover:bg-[#EAD9B5]"
           >
             <ArrowLeft className="h-4 w-4" />
             {t.back}
@@ -453,18 +473,20 @@ export function FarmOnboarding({ lang, initial, loading, error, onSubmit }: Prop
 
         {step < 3 ? (
           <button
+            key="next-step-btn"
             type="button"
             onClick={handleNext}
-            className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full bg-[#260337] px-5 text-sm font-semibold text-white hover:bg-[#3D1A4D] transition-colors"
+            className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full bg-[#556B2F] px-5 text-sm font-semibold text-white hover:bg-[#354414] transition-colors"
           >
             {t.next}
             <ArrowRight className="h-4 w-4" />
           </button>
         ) : (
           <button
+            key="submit-farm-btn"
             type="submit"
             disabled={loading}
-            className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full bg-[#260337] px-5 text-sm font-semibold text-white hover:bg-[#3D1A4D] disabled:opacity-60 transition-colors"
+            className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full bg-[#556B2F] px-5 text-sm font-semibold text-white hover:bg-[#354414] disabled:opacity-60 transition-colors"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
             {loading ? t.submitting : t.submit}

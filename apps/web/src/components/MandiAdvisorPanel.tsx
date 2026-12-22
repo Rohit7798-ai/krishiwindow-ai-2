@@ -5,6 +5,14 @@ import { Award, Loader2, Store, TrendingUp, Volume2 } from "lucide-react";
 import type { FarmContextResponse, Lang, MandiAdvisorResponse } from "@/lib/types";
 import { fetchWithRetry, readOfflineCache, writeOfflineCache } from "@/lib/network";
 import { TrustPanel } from "./TrustPanel";
+import { CROPS, DISTRICTS } from "@/lib/reference";
+import {
+  localizeDistrictName,
+  localizeMandiAction,
+  localizeMandiRationale,
+  localizeMonth,
+} from "@/lib/i18n";
+import type { CropId, DistrictId } from "@/lib/types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -93,9 +101,13 @@ interface Props {
 
 export function MandiAdvisorPanel({ lang, farm }: Props) {
   const t = LABELS[lang];
-  const [quantityQtl, setQuantityQtl] = useState<string>("10");
+  const [selectedCrop, setSelectedCrop] = useState<CropId>(farm.crop_id);
+  const [selectedDistrict, setSelectedDistrict] = useState<DistrictId>(farm.location.district);
+  const [quantityQtl, setQuantityQtl] = useState<string>(() =>
+    String(Math.max(10, Math.round(farm.area.acres * 15)))
+  );
   const [data, setData] = useState<MandiAdvisorResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
@@ -106,16 +118,19 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const cacheKey = `kw2_mandi_${farm.location.district}_${farm.crop_id}_${parsedQty}`;
+    const useFarmCoords = selectedDistrict === farm.location.district;
+    const reqLat = useFarmCoords ? farm.location.latitude : DISTRICTS[selectedDistrict].talukas[0].lat;
+    const reqLon = useFarmCoords ? farm.location.longitude : DISTRICTS[selectedDistrict].talukas[0].lon;
+    const cacheKey = `kw2_mandi_${selectedDistrict}_${selectedCrop}_${parsedQty}`;
     const fetchAdvisor = async () => {
       setLoading(true);
       setError(null);
       try {
         const params = new URLSearchParams({
-          crop_id: farm.crop_id,
-          district: farm.location.district,
-          lat: farm.location.latitude.toString(),
-          lon: farm.location.longitude.toString(),
+          crop_id: selectedCrop,
+          district: selectedDistrict,
+          lat: reqLat.toString(),
+          lon: reqLon.toString(),
           quantity_qtl: parsedQty.toString(),
         });
         const res = await fetchWithRetry(`${API_BASE}/api/v1/mandi/advisor?${params.toString()}`, {
@@ -134,17 +149,19 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
           }
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
     fetchAdvisor();
     return () => controller.abort();
-  }, [farm.crop_id, farm.location.district, farm.location.latitude, farm.location.longitude, parsedQty]);
+  }, [selectedCrop, selectedDistrict, farm.location.district, farm.location.latitude, farm.location.longitude, parsedQty]);
 
   const adviceBadgeStyle = (rec: string) => {
-    if (rec === "SELL") return "bg-[#DCFCE7] text-[#14532D]";
-    if (rec === "HOLD") return "bg-[#FEF3C7] text-[#78350F]";
-    return "bg-[#DCFCE7] text-[#14532D]";
+    if (rec === "SELL") return "bg-[#E2EFE9] text-[#1E3F31]";
+    if (rec === "HOLD") return "bg-[#FCE8E0] text-[#6D2812]";
+    return "bg-[#E2EFE9] text-[#1E3F31]";
   };
 
   const handleListen = () => {
@@ -161,40 +178,68 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Quantity Bar */}
-      <section className="rounded-2xl border border-[#CFC3CE] bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Crop, District & Quantity Filter Bar */}
+      <section className="rounded-2xl border border-[#C9C4B0] bg-white p-4 sm:p-5 flex flex-col gap-3">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-            <Store className="h-5 w-5 text-[#166534] shrink-0" />
+          <h3 className="flex items-center gap-2 text-base font-bold text-[#1F2414]">
+            <Store className="h-5 w-5 text-[#556B2F] shrink-0" />
             <span>
-              {t.title} ({farm.crop_names[lang]})
+              {t.title} ({CROPS[selectedCrop].names[lang]})
             </span>
           </h3>
-          <p className="mt-0.5 text-xs text-[#4C444D]">{t.subtitle}</p>
+          <p className="mt-0.5 text-xs text-[#495238]">{t.subtitle}</p>
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold text-[#4C444D] shrink-0">
-          <span>{t.lotSize}</span>
-          <input
-            type="number"
-            min={1}
-            max={5000}
-            value={quantityQtl}
-            onChange={(e) => setQuantityQtl(e.target.value)}
-            className="min-h-[48px] w-28 rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm font-mono font-bold tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
-          />
-        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <select
+            aria-label={lang === "mr" ? "पीक निवडा" : lang === "hi" ? "फसल चुनें" : "Crop filter"}
+            value={selectedCrop}
+            onChange={(e) => setSelectedCrop(e.target.value as CropId)}
+            className="h-11 rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 py-2 text-xs font-semibold text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
+          >
+            {(Object.keys(CROPS) as CropId[]).map((cId) => (
+              <option key={cId} value={cId}>
+                {CROPS[cId].names[lang]}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={lang === "mr" ? "जिल्हा निवडा" : lang === "hi" ? "जिला चुनें" : "District filter"}
+            value={selectedDistrict}
+            onChange={(e) => setSelectedDistrict(e.target.value as DistrictId)}
+            className="h-11 rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 py-2 text-xs font-semibold text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
+          >
+            {(Object.keys(DISTRICTS) as DistrictId[]).map((dId) => (
+              <option key={dId} value={dId}>
+                {DISTRICTS[dId].names[lang]}
+              </option>
+            ))}
+          </select>
+
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#495238]">
+            <span className="shrink-0">{t.lotSize}</span>
+            <input
+              type="number"
+              min={1}
+              max={5000}
+              value={quantityQtl}
+              onChange={(e) => setQuantityQtl(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm font-mono font-bold tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
+            />
+          </label>
+        </div>
       </section>
 
       {loading && (
-        <div className="rounded-2xl border border-[#CFC3CE] bg-white p-5 flex items-center gap-2 text-sm text-[#4C444D]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#260337]" />
+        <div className="rounded-2xl border border-[#C9C4B0] bg-white p-5 flex items-center gap-2 text-sm text-[#495238]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#556B2F]" />
           {t.loading}
         </div>
       )}
 
       {error && (
-        <div className="rounded-2xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-xs font-medium text-[#93000A]">
+        <div className="rounded-2xl border border-[#C65D36]/30 bg-[#FCE8E0] px-4 py-3 text-xs font-medium text-[#6D2812]">
           {error}
         </div>
       )}
@@ -203,7 +248,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             {/* Deep Aubergine Hero Sell-or-Store Card */}
-            <article className="rounded-2xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
+            <article className="rounded-2xl bg-[#556B2F] text-white p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${adviceBadgeStyle(
@@ -211,11 +256,12 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                   )}`}
                 >
                   <TrendingUp className="h-3.5 w-3.5" />
-                  {data.sell_or_store.recommendation.replace("_", " ")}
+                  {localizeMandiAction(data.sell_or_store.recommendation, lang)}
                 </span>
                 <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-mono tabular-nums text-white">
                   {data.sell_or_store.expected_price_change_pct >= 0 ? "+" : ""}
-                  {data.sell_or_store.expected_price_change_pct}% · {t.peak} {data.sell_or_store.peak_month_label}
+                  {data.sell_or_store.expected_price_change_pct}% · {t.peak}{" "}
+                  {localizeMonth(data.sell_or_store.peak_month_label, lang)}
                 </span>
               </div>
 
@@ -224,7 +270,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                   {t.advisorTitle}
                 </div>
                 <p className="text-sm sm:text-base text-white/95 leading-relaxed">
-                  {data.sell_or_store.rationale}
+                  {localizeMandiRationale(data, lang)}
                 </p>
               </div>
 
@@ -243,9 +289,9 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                 </div>
                 <div className="rounded-xl bg-white/10 p-2.5">
                   <div className="text-[11px] text-white/75">
-                    {t.peak} ({data.sell_or_store.peak_month_label})
+                    {t.peak} ({localizeMonth(data.sell_or_store.peak_month_label, lang)})
                   </div>
-                  <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#DCFCE7]">
+                  <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#E2EFE9]">
                     ₹{data.sell_or_store.peak_month_avg_inr.toLocaleString("en-IN")}
                   </div>
                 </div>
@@ -255,7 +301,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                 <button
                   type="button"
                   onClick={handleListen}
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full bg-white text-[#260337] text-sm font-semibold hover:bg-[#FAF1F7] active:scale-95 transition-transform"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full bg-white text-[#556B2F] text-sm font-semibold hover:bg-[#F1EDE1] active:scale-95 transition-transform"
                 >
                   <Volume2 className="h-4 w-4" />
                   <span>{speaking ? t.speaking : t.listen}</span>
@@ -275,49 +321,49 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
 
             {/* Best Mandi Highlight + divide-y Nearby Mandis */}
             <div className="space-y-4">
-              <article className="rounded-2xl border border-[#CFC3CE] bg-white p-4 sm:p-5 space-y-3">
+              <article className="rounded-2xl border border-[#C9C4B0] bg-white p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#14532D] bg-[#DCFCE7] px-2.5 py-1 rounded-full">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1E3F31] bg-[#E2EFE9] px-2.5 py-1 rounded-full">
                       <Award className="h-3.5 w-3.5" />
                       {t.bestNetMandi}
                     </span>
                     {data.firecrawl_live && (
-                      <span className="rounded-full bg-[#DCFCE7] text-[#14532D] px-2.5 py-0.5 text-[11px] font-semibold">
-                        Live Firecrawl
+                      <span className="rounded-full bg-[#E2EFE9] text-[#1E3F31] px-2.5 py-0.5 text-[11px] font-semibold">
+                        {lang === "mr" ? "थेट बाजारभाव" : lang === "hi" ? "लाइव मंडी भाव" : "Live Firecrawl"}
                       </span>
                     )}
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-[#4C444D]">
+                  <span className="text-xs font-mono tabular-nums font-semibold text-[#495238]">
                     {data.best_mandi.distance_km} {t.kmAway}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="text-lg font-bold text-[#1E1A1E]">{data.best_mandi.name}</h4>
-                  <div className="text-sm font-mono font-bold tabular-nums text-[#166534]">
-                    {t.estNetRevenue} ({data.quantity_qtl} qtl): ₹
+                  <h4 className="text-lg font-bold text-[#1F2414]">{data.best_mandi.name}</h4>
+                  <div className="text-sm font-mono font-bold tabular-nums text-[#556B2F]">
+                    {t.estNetRevenue} ({data.quantity_qtl} {lang === "en" ? "qtl" : "क्विंटल"}): ₹
                     {data.best_mandi.est_net_revenue_inr.toLocaleString("en-IN")}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-[#FAF1F7] border border-[#CFC3CE] p-2.5">
-                    <div className="text-[11px] text-[#4C444D]">{t.modal}</div>
-                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#1E1A1E]">
-                      ₹{data.best_mandi.modal_price_per_qtl_inr.toLocaleString("en-IN")}/qtl
+                  <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] p-2.5">
+                    <div className="text-[11px] text-[#495238]">{t.modal}</div>
+                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#1F2414]">
+                      ₹{data.best_mandi.modal_price_per_qtl_inr.toLocaleString("en-IN")}/{lang === "en" ? "qtl" : "क्विंटल"}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#FAF1F7] border border-[#CFC3CE] p-2.5">
-                    <div className="text-[11px] text-[#4C444D]">{t.transport}</div>
-                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#BA1A1A]">
-                      -₹{data.best_mandi.transport_cost_per_qtl_inr.toLocaleString("en-IN")}/qtl
+                  <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] p-2.5">
+                    <div className="text-[11px] text-[#495238]">{t.transport}</div>
+                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#C65D36]">
+                      -₹{data.best_mandi.transport_cost_per_qtl_inr.toLocaleString("en-IN")}/{lang === "en" ? "qtl" : "क्विंटल"}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[#DCFCE7] border border-[#15803D]/25 p-2.5">
-                    <div className="text-[11px] text-[#14532D]">{t.netPrice}</div>
-                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#14532D]">
-                      ₹{data.best_mandi.net_price_per_qtl_inr.toLocaleString("en-IN")}/qtl
+                  <div className="rounded-xl bg-[#E2EFE9] border border-[#477A65]/25 p-2.5">
+                    <div className="text-[11px] text-[#1E3F31]">{t.netPrice}</div>
+                    <div className="mt-0.5 text-sm font-mono font-bold tabular-nums text-[#1E3F31]">
+                      ₹{data.best_mandi.net_price_per_qtl_inr.toLocaleString("en-IN")}/{lang === "en" ? "qtl" : "क्विंटल"}
                     </div>
                   </div>
                 </div>
@@ -326,38 +372,41 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
               {/* Nearby Mandis divide-y Checklist */}
               <section className="space-y-2">
                 <div className="flex items-center justify-between px-1">
-                  <h4 className="text-sm font-bold text-[#1E1A1E]">{t.nearbyMandis}</h4>
-                  <span className="rounded-full bg-[#F4ECF1] px-2.5 py-0.5 text-xs font-mono tabular-nums text-[#4C444D]">
+                  <h4 className="text-sm font-bold text-[#1F2414]">{t.nearbyMandis}</h4>
+                  <span className="rounded-full bg-[#EAD9B5] px-2.5 py-0.5 text-xs font-mono tabular-nums text-[#495238]">
                     {data.mandis.length} {t.mandisCount}
                   </span>
                 </div>
 
-                <div className="rounded-2xl border border-[#CFC3CE] bg-white divide-y divide-[#CFC3CE] overflow-hidden">
+                <div className="rounded-2xl border border-[#C9C4B0] bg-white divide-y divide-[#C9C4B0] overflow-hidden">
                   {data.mandis.map((m) => {
                     const isBest = m.name === data.best_mandi.name;
                     return (
                       <div key={m.name} className="p-4 flex items-center justify-between gap-3">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-sm text-[#1E1A1E]">{m.name}</span>
+                            <span className="font-semibold text-sm text-[#1F2414]">{m.name}</span>
                             {isBest && (
-                              <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[11px] font-semibold text-[#14532D]">
+                              <span className="rounded-full bg-[#E2EFE9] px-2 py-0.5 text-[11px] font-semibold text-[#1E3F31]">
                                 {t.bestNetBadge}
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-[#4C444D] capitalize">
-                            {m.district} ·{" "}
+                          <div className="text-xs text-[#495238]">
+                            {localizeDistrictName(m.district, lang)} ·{" "}
                             <span className="font-mono tabular-nums">
-                              {m.distance_km} km · {t.transport} -₹{m.transport_cost_per_qtl_inr}/qtl
+                              {m.distance_km} {lang === "mr" ? "किमी" : lang === "hi" ? "किमी" : "km"} · {t.transport}{" "}
+                              <span className="whitespace-nowrap">
+                                -₹{m.transport_cost_per_qtl_inr}/{lang === "en" ? "qtl" : "क्विंटल"}
+                              </span>
                             </span>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="text-base font-mono font-bold tabular-nums text-[#1E1A1E]">
-                            ₹{m.net_price_per_qtl_inr.toLocaleString("en-IN")}/qtl
+                          <div className="text-base font-mono font-bold tabular-nums text-[#1F2414]">
+                            ₹{m.net_price_per_qtl_inr.toLocaleString("en-IN")}/{lang === "en" ? "qtl" : "क्विंटल"}
                           </div>
-                          <div className="text-[11px] font-mono tabular-nums text-[#4C444D]">
+                          <div className="text-[11px] font-mono tabular-nums text-[#495238]">
                             {t.modal} ₹{m.modal_price_per_qtl_inr.toLocaleString("en-IN")} · ₹
                             {m.est_net_revenue_inr.toLocaleString("en-IN")}
                           </div>
@@ -371,16 +420,16 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
           </div>
 
           {/* 12-Month Seasonal Bar Chart */}
-          <section className="rounded-2xl border border-[#CFC3CE] bg-white p-4 sm:p-5 space-y-3">
+          <section className="rounded-2xl border border-[#C9C4B0] bg-white p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-[#1E1A1E]">{t.seasonalAvg}</h4>
-              <div className="flex items-center gap-3 text-[11px] font-medium text-[#4C444D]">
+              <h4 className="text-sm font-bold text-[#1F2414]">{t.seasonalAvg}</h4>
+              <div className="flex items-center gap-3 text-[11px] font-medium text-[#495238]">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#260337]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#556B2F]" />
                   {t.peak}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#166534]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#556B2F]" />
                   {t.currentAvg}
                 </span>
               </div>
@@ -401,19 +450,19 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
                       className="flex flex-col items-center gap-1"
                       title={`${m.month_label}: ₹${m.avg_modal_price_inr}`}
                     >
-                      <span className="text-[10px] font-mono tabular-nums text-[#4C444D]">
+                      <span className="text-[10px] font-mono tabular-nums text-[#495238]">
                         {(m.avg_modal_price_inr / 1000).toFixed(1)}k
                       </span>
                       <div className="h-20 w-full flex items-end justify-center">
                         <div
                           style={{ height: `${heightPct}%` }}
                           className={`w-full rounded-t-md transition-all ${
-                            isPeak ? "bg-[#260337]" : isCurrent ? "bg-[#166534]" : "bg-[#E8E0E6]"
+                            isPeak ? "bg-[#556B2F]" : isCurrent ? "bg-[#556B2F]" : "bg-[#DAD4BE]"
                           }`}
                         />
                       </div>
-                      <span className="text-[11px] font-mono font-medium text-[#4C444D]">
-                        {m.month_label}
+                      <span className="text-[11px] font-mono font-medium text-[#495238]">
+                        {localizeMonth(m.month_label, lang)}
                       </span>
                     </div>
                   );
@@ -422,7 +471,7 @@ export function MandiAdvisorPanel({ lang, farm }: Props) {
             </div>
           </section>
 
-          <div ref={trustRef} className="rounded-2xl border border-[#CFC3CE] bg-white px-4 py-3">
+          <div ref={trustRef} className="rounded-2xl border border-[#C9C4B0] bg-white px-4 py-3">
             <TrustPanel trust={data.trust} lang={lang} open={trustOpen} onOpenChange={setTrustOpen} />
           </div>
         </>

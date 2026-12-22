@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Calculator, Loader2, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Calculator, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { formatSignedInr } from "@/lib/i18n";
 import type {
   DiaryCategory,
   DiaryEntryInput,
@@ -151,6 +152,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
   const [expectedPrice, setExpectedPrice] = useState("");
   const [estimate, setEstimate] = useState<DiaryEstimateResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
 
   useEffect(() => {
     try {
@@ -186,14 +188,35 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
       revenue_inr: Math.max(0, Number(revenueInr) || 0),
       notes: notes.trim() || null,
     };
-    persistEntries([entry, ...entries]);
+    if (editingIdx !== null) {
+      const updated = entries.map((item, i) => (i === editingIdx ? entry : item));
+      persistEntries(updated);
+      setEditingIdx(null);
+    } else {
+      persistEntries([entry, ...entries]);
+    }
+    setEstimate(null);
     setItemName("");
     setCostInr("");
     setRevenueInr("0");
     setNotes("");
   };
 
+  const handleEdit = (idx: number) => {
+    const target = entries[idx];
+    if (!target) return;
+    setEditingIdx(idx);
+    setLogDate(target.log_date);
+    setCategory(target.category);
+    setItemName(target.item_name);
+    setCostInr(target.cost_inr ? String(target.cost_inr) : "");
+    setRevenueInr(target.revenue_inr ? String(target.revenue_inr) : "0");
+    setNotes(target.notes ?? "");
+  };
+
   const handleDelete = (idx: number) => {
+    if (editingIdx === idx) setEditingIdx(null);
+    setEstimate(null);
     persistEntries(entries.filter((_, i) => i !== idx));
   };
 
@@ -236,9 +259,9 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
   return (
     <div className="space-y-5">
       {/* Deep Aubergine Hero Profit / Acre Summary Card */}
-      <section className="rounded-2xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl bg-[#556B2F] text-white p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#14532D]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E2EFE9] px-3 py-1 text-xs font-bold text-[#1E3F31]">
             <BookOpen className="h-3.5 w-3.5" />
             {t.offlineSaved}
           </span>
@@ -254,10 +277,11 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
             </div>
             <div
               className={`mt-1 text-3xl font-mono font-bold tabular-nums ${
-                heroProfitPerAcre >= 0 ? "text-[#DCFCE7]" : "text-[#FFDAD6]"
+                heroProfitPerAcre >= 0 ? "text-[#E2EFE9]" : "text-[#FCE8E0]"
               }`}
             >
-              ₹{heroProfitPerAcre.toLocaleString("en-IN")}/acre
+              {formatSignedInr(heroProfitPerAcre)}
+              {lang === "mr" ? "/एकर" : lang === "hi" ? "/एकड़" : "/acre"}
             </div>
           </div>
 
@@ -280,33 +304,33 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Compact Entry Form with 48px inputs */}
-        <section className="rounded-2xl border border-[#CFC3CE] bg-white p-5 space-y-4">
+        <section className="rounded-2xl border border-[#C9C4B0] bg-white p-5 space-y-4">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-              <BookOpen className="h-5 w-5 text-[#166534]" />
+            <h3 className="flex items-center gap-2 text-base font-bold text-[#1F2414]">
+              <BookOpen className="h-5 w-5 text-[#556B2F]" />
               {t.diaryTitle}
             </h3>
-            <p className="mt-0.5 text-xs text-[#4C444D]">{t.diarySubtitle}</p>
+            <p className="mt-0.5 text-xs text-[#495238]">{t.diarySubtitle}</p>
           </div>
 
           <form onSubmit={handleAddEntry} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.date}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.date}</label>
                 <input
                   type="date"
                   value={logDate}
                   onChange={(e) => setLogDate(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-xs font-mono tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-xs font-mono tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.category}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.category}</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as DiaryCategory)}
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-xs font-semibold text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-xs font-semibold text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 >
                   {DIARY_CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -318,20 +342,20 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.itemActivity}</label>
+              <label className="block text-xs font-semibold text-[#495238] mb-1">{t.itemActivity}</label>
               <input
                 type="text"
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
                 placeholder={t.itemPlaceholder}
-                className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 required
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.costInr}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.costInr}</label>
                 <input
                   type="number"
                   min={0}
@@ -339,11 +363,11 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
                   value={costInr}
                   onChange={(e) => setCostInr(e.target.value)}
                   placeholder="0"
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm font-mono tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm font-mono tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.revenueInr}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.revenueInr}</label>
                 <input
                   type="number"
                   min={0}
@@ -351,55 +375,61 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
                   value={revenueInr}
                   onChange={(e) => setRevenueInr(e.target.value)}
                   placeholder="0"
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm font-mono tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm font-mono tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-[#260337] px-6 text-sm font-semibold text-white hover:bg-[#3D1A4D] active:scale-95 transition-transform"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-[#556B2F] px-6 text-sm font-semibold text-white hover:bg-[#354414] active:scale-95 transition-transform"
             >
               <Plus className="h-4 w-4" />
-              {t.addEntry}
+              {editingIdx !== null
+                ? lang === "mr"
+                  ? "नोंद अपडेट करा"
+                  : lang === "hi"
+                  ? "प्रविष्टि अपडेट करें"
+                  : "Update Entry"
+                : t.addEntry}
             </button>
           </form>
         </section>
 
         {/* Profit / Acre Estimator */}
-        <section className="rounded-2xl border border-[#CFC3CE] bg-white p-5 flex flex-col justify-between space-y-4">
+        <section className="rounded-2xl border border-[#C9C4B0] bg-white p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div>
-              <h3 className="flex items-center gap-2 text-base font-bold text-[#1E1A1E]">
-                <Calculator className="h-5 w-5 text-[#166534]" />
+              <h3 className="flex items-center gap-2 text-base font-bold text-[#1F2414]">
+                <Calculator className="h-5 w-5 text-[#556B2F]" />
                 {t.estimatorTitle}
               </h3>
-              <p className="mt-0.5 text-xs text-[#4C444D]">{t.estimatorSubtitle}</p>
+              <p className="mt-0.5 text-xs text-[#495238]">{t.estimatorSubtitle}</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.expectedYield}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.expectedYield}</label>
                 <input
                   type="number"
                   min={0}
                   step="any"
                   value={expectedYield}
                   onChange={(e) => setExpectedYield(e.target.value)}
-                  placeholder="e.g. 25"
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm font-mono tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  placeholder={lang === "mr" ? "उदा. २५" : lang === "hi" ? "उदा. 25" : "e.g. 25"}
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm font-mono tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#4C444D] mb-1">{t.expectedPrice}</label>
+                <label className="block text-xs font-semibold text-[#495238] mb-1">{t.expectedPrice}</label>
                 <input
                   type="number"
                   min={0}
                   step="any"
                   value={expectedPrice}
                   onChange={(e) => setExpectedPrice(e.target.value)}
-                  placeholder="e.g. 7200"
-                  className="min-h-[48px] w-full rounded-xl border border-[#CFC3CE] bg-[#FAF1F7] px-3 text-sm font-mono tabular-nums text-[#1E1A1E] focus:border-[#260337] focus:bg-white focus:outline-none"
+                  placeholder={lang === "mr" ? "उदा. ७२००" : lang === "hi" ? "उदा. 7200" : "e.g. 7200"}
+                  className="min-h-[48px] w-full rounded-xl border border-[#C9C4B0] bg-[#F1EDE1] px-3 text-sm font-mono tabular-nums text-[#1F2414] focus:border-[#556B2F] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -408,7 +438,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
               type="button"
               onClick={handleEstimate}
               disabled={loading}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full border border-[#166534] bg-[#DCFCE7]/40 px-6 text-sm font-bold text-[#14532D] hover:bg-[#DCFCE7] active:scale-95 transition-transform"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full border border-[#556B2F] bg-[#E2EFE9]/40 px-6 text-sm font-bold text-[#1E3F31] hover:bg-[#E2EFE9] active:scale-95 transition-transform"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
               {t.calculateBtn}
@@ -416,26 +446,26 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
 
             {estimate && (
               <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="rounded-xl bg-[#FAF1F7] border border-[#CFC3CE] p-3">
-                  <div className="text-[11px] text-[#4C444D]">{t.totalCost}</div>
-                  <div className="mt-0.5 text-base font-mono font-bold tabular-nums text-[#1E1A1E]">
+                <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] p-3">
+                  <div className="text-[11px] text-[#495238]">{t.totalCost}</div>
+                  <div className="mt-0.5 text-base font-mono font-bold tabular-nums text-[#1F2414]">
                     ₹{estimate.total_cost_inr.toLocaleString("en-IN")}
                   </div>
-                  <div className="text-[11px] font-mono tabular-nums text-[#4C444D]">
-                    ₹{estimate.cost_per_acre_inr.toLocaleString("en-IN")}/acre
+                  <div className="text-[11px] font-mono tabular-nums text-[#495238]">
+                    ₹{estimate.cost_per_acre_inr.toLocaleString("en-IN")}{lang === "mr" ? "/एकर" : lang === "hi" ? "/एकड़" : "/acre"}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#FAF1F7] border border-[#CFC3CE] p-3">
-                  <div className="text-[11px] text-[#4C444D]">{t.expectedProfitPerAcre}</div>
+                <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] p-3">
+                  <div className="text-[11px] text-[#495238]">{t.expectedProfitPerAcre}</div>
                   <div
                     className={`mt-0.5 text-base font-mono font-bold tabular-nums ${
-                      estimate.expected_profit_per_acre_inr >= 0 ? "text-[#15803D]" : "text-[#BA1A1A]"
+                      estimate.expected_profit_per_acre_inr >= 0 ? "text-[#477A65]" : "text-[#C65D36]"
                     }`}
                   >
-                    ₹{estimate.expected_profit_per_acre_inr.toLocaleString("en-IN")}/acre
+                    {formatSignedInr(estimate.expected_profit_per_acre_inr)}{lang === "mr" ? "/एकर" : lang === "hi" ? "/एकड़" : "/acre"}
                   </div>
-                  <div className="text-[11px] font-mono tabular-nums text-[#4C444D]">
-                    Total: ₹{estimate.expected_profit_inr.toLocaleString("en-IN")}
+                  <div className="text-[11px] font-mono tabular-nums text-[#495238]">
+                    {lang === "mr" ? "एकूण:" : lang === "hi" ? "कुल:" : "Total:"} {formatSignedInr(estimate.expected_profit_inr)}
                   </div>
                 </div>
               </div>
@@ -447,43 +477,51 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
       </div>
 
       {/* Saved Entries divide-y List */}
-      <section className="rounded-2xl border border-[#CFC3CE] bg-white overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#CFC3CE] bg-[#FAF1F7] flex items-center justify-between">
-          <h4 className="text-sm font-bold text-[#1E1A1E]">{t.savedLogs}</h4>
-          <span className="rounded-full bg-white border border-[#CFC3CE] px-2.5 py-0.5 text-xs font-mono tabular-nums text-[#4C444D]">
+      <section className="rounded-2xl border border-[#C9C4B0] bg-white overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#C9C4B0] bg-[#F1EDE1] flex items-center justify-between">
+          <h4 className="text-sm font-bold text-[#1F2414]">{t.savedLogs}</h4>
+          <span className="rounded-full bg-white border border-[#C9C4B0] px-2.5 py-0.5 text-xs font-mono tabular-nums text-[#495238]">
             {entries.length}
           </span>
         </div>
 
         {entries.length === 0 ? (
-          <p className="p-5 text-xs text-[#4C444D]">{t.emptyLogs}</p>
+          <p className="p-5 text-xs text-[#495238]">{t.emptyLogs}</p>
         ) : (
-          <div className="divide-y divide-[#CFC3CE]">
+          <div className="divide-y divide-[#C9C4B0]">
             {entries.map((entry, idx) => (
               <div key={`${entry.log_date}-${entry.item_name}-${idx}`} className="px-5 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-sm text-[#1E1A1E]">{entry.item_name}</span>
-                    <span className="rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#260337]">
-                      {entry.category}
+                    <span className="font-semibold text-sm text-[#1F2414]">{entry.item_name}</span>
+                    <span className="rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#556B2F]">
+                      {DIARY_CATEGORIES.find((c) => c.id === entry.category)?.labels[lang] ?? entry.category}
                     </span>
                   </div>
-                  <div className="text-xs font-mono tabular-nums text-[#4C444D]">{entry.log_date}</div>
+                  <div className="text-xs font-mono tabular-nums text-[#495238]">{entry.log_date}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right font-mono tabular-nums text-sm">
                     {entry.cost_inr > 0 && (
-                      <div className="font-bold text-[#BA1A1A]">-₹{entry.cost_inr.toLocaleString("en-IN")}</div>
+                      <div className="font-bold text-[#C65D36]">-₹{entry.cost_inr.toLocaleString("en-IN")}</div>
                     )}
                     {entry.revenue_inr > 0 && (
-                      <div className="font-bold text-[#15803D]">+₹{entry.revenue_inr.toLocaleString("en-IN")}</div>
+                      <div className="font-bold text-[#477A65]">+₹{entry.revenue_inr.toLocaleString("en-IN")}</div>
                     )}
                   </div>
                   <button
                     type="button"
+                    onClick={() => handleEdit(idx)}
+                    aria-label={lang === "mr" ? "नोंद बदला" : lang === "hi" ? "प्रविष्टि संपादित करें" : "Edit diary entry"}
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-[#495238] hover:bg-[#EAD9B5] hover:text-[#1F2414] transition-colors"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleDelete(idx)}
-                    aria-label="Delete diary entry"
-                    className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-[#4C444D] hover:bg-[#FFDAD6] hover:text-[#93000A] transition-colors"
+                    aria-label={lang === "mr" ? "नोंद हटवा" : lang === "hi" ? "प्रविष्टि हटाएं" : "Delete diary entry"}
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-[#495238] hover:bg-[#FCE8E0] hover:text-[#6D2812] transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

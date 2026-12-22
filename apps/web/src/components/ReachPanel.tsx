@@ -35,8 +35,8 @@ const LABELS: Record<Lang, Record<string, string>> = {
     kvkEscalation: "KVK Escalation:",
   },
   mr: {
-    title: "व्हॉट्सअॅप व मराठी आवाज सहाय्यक",
-    subtitlePrefix: "मराठी/हिंदी/इंग्रजीत बोला किंवा व्हॉट्सअॅप बॉट तपासा:",
+    title: "व्हॉट्सॲप व मराठी आवाज सहाय्यक",
+    subtitlePrefix: "मराठी/हिंदी/इंग्रजीत बोला किंवा व्हॉट्सॲप सहाय्यक तपासा:",
     inConnector: "—",
     listening: "ऐकत आहे...",
     speak: "बोला",
@@ -46,10 +46,13 @@ const LABELS: Record<Lang, Record<string, string>> = {
     speaking: "वाचत आहे...",
     listen: "ऐका",
     kvkEscalation: "KVK संपर्क:",
+    micUnsupported: "या डिव्हाइसवर आवाज ओळख उपलब्ध नाही. कृपया टाइप करा किंवा खालील प्रश्न निवडा.",
+    micFailed: "आवाज ऐकू आला नाही. कृपया मायक्रोफोन तपासा किंवा प्रश्न टाइप करा.",
+    retry: "पुन्हा प्रयत्न करा",
   },
   hi: {
     title: "व्हाट्सऐप व हिंदी/मराठी वॉइस सहायक",
-    subtitlePrefix: "मराठी/हिंदी/अंग्रेज़ी में बोलें या व्हाट्सऐप बॉट जांचें:",
+    subtitlePrefix: "मराठी/हिंदी/अंग्रेज़ी में बोलें या व्हाट्सऐप सहायक जांचें:",
     inConnector: "—",
     listening: "सुन रहा है...",
     speak: "बोलें",
@@ -59,6 +62,9 @@ const LABELS: Record<Lang, Record<string, string>> = {
     speaking: "बोल रहा है...",
     listen: "सुनें",
     kvkEscalation: "KVK संपर्क:",
+    micUnsupported: "इस डिवाइस पर वॉइस पहचान उपलब्ध नहीं है। कृपया टाइप करें या नीचे से सवाल चुनें।",
+    micFailed: "आवाज़ सुनाई नहीं दी। कृपया माइक्रोफ़ोन जांचें या सवाल लिखें।",
+    retry: "फिर कोशिश करें",
   },
 };
 
@@ -91,7 +97,7 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
       (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setError("Browser voice recognition is not supported on this device. Please type or tap a quick query.");
+      setError(t.micUnsupported ?? "Browser voice recognition is not supported on this device. Please type or tap a quick query.");
       return;
     }
 
@@ -113,7 +119,7 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
       }
     };
     recognition.onerror = () => {
-      setError("Could not capture voice. Please try again or type your message.");
+      setError(t.micFailed ?? "Could not capture voice. Please try again or type your message.");
       setListening(false);
     };
     recognition.onend = () => setListening(false);
@@ -192,11 +198,11 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
   return (
     <div className="space-y-5">
       {/* Deep Aubergine WhatsApp & Marathi Voice Assistant Card */}
-      <section className="rounded-2xl bg-[#260337] text-white p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl bg-[#556B2F] text-white p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="space-y-1">
             <h3 className="flex items-center gap-2 text-lg font-bold text-white">
-              <MessageCircle className="h-5 w-5 text-[#86EFAC] shrink-0" />
+              <MessageCircle className="h-5 w-5 text-[#F4B400] shrink-0" />
               <span>{t.title}</span>
             </h3>
             <p className="text-xs sm:text-sm text-white/85">
@@ -205,9 +211,6 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
               <span className="font-semibold text-white">{farm.location.district_names[lang]}</span>.
             </p>
           </div>
-          <span className="self-start rounded-full bg-white/15 px-3 py-1 text-[11px] font-mono tabular-nums text-white/90 shrink-0">
-            Webhook: /api/v1/whatsapp/webhook
-          </span>
         </div>
 
         {/* Quick-Query Pills */}
@@ -235,8 +238,8 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
             disabled={listening}
             className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full text-sm font-semibold active:scale-95 transition-all shrink-0 ${
               listening
-                ? "bg-[#FFDAD6] text-[#93000A] animate-pulse"
-                : "bg-white text-[#260337] hover:bg-[#FAF1F7]"
+                ? "bg-[#FCE8E0] text-[#6D2812] animate-pulse"
+                : "bg-white text-[#556B2F] hover:bg-[#F1EDE1]"
             }`}
           >
             <Mic className="h-4 w-4" />
@@ -251,14 +254,14 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
               if (e.key === "Enter") handleSend();
             }}
             placeholder={t.placeholder}
-            className="min-h-[48px] flex-1 rounded-full border border-white/20 bg-white px-4 text-sm text-[#1E1A1E] placeholder:text-[#7D747E] focus:border-[#86EFAC] focus:outline-none"
+            className="min-h-[48px] flex-1 rounded-full border border-white/20 bg-white px-4 text-sm text-[#1F2414] placeholder:text-[#6E755B] focus:border-[#F4B400] focus:outline-none"
           />
 
           <button
             type="button"
             onClick={() => handleSend()}
             disabled={loading || !queryText.trim()}
-            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-[#166534] text-sm font-semibold text-white hover:bg-[#14532D] disabled:opacity-50 active:scale-95 transition-all shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-[#556B2F] text-sm font-semibold text-white hover:bg-[#1E3F31] disabled:opacity-50 active:scale-95 transition-all shrink-0"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span>{t.send}</span>
@@ -266,52 +269,83 @@ export function ReachPanel({ lang, farm, onNavigateTab }: Props) {
         </div>
 
         {error && (
-          <div className="rounded-xl bg-[#FFDAD6] px-4 py-2.5 text-xs font-medium text-[#93000A] flex items-center justify-between gap-2">
+          <div className="rounded-xl bg-[#FCE8E0] px-4 py-2.5 text-xs font-medium text-[#6D2812] flex items-center justify-between gap-2">
             <span>{error}</span>
             <button
               type="button"
               onClick={() => handleSend()}
-              className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#93000A]"
+              className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#6D2812]"
             >
               <RefreshCw className="h-3 w-3" />
-              Retry
+              {t.retry ?? "Retry"}
             </button>
           </div>
         )}
       </section>
 
       {reply && (
-        <section className="rounded-2xl border border-[#CFC3CE] bg-white p-5 space-y-4">
+        <section className="rounded-2xl border border-[#C9C4B0] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="rounded-full bg-[#FAF1F7] border border-[#CFC3CE] px-3 py-1 text-xs font-semibold uppercase text-[#260337]">
-              {t.intent} {reply.intent}
+            <span className="rounded-full bg-[#F1EDE1] border border-[#C9C4B0] px-3 py-1 text-xs font-semibold text-[#556B2F]">
+              {t.intent}{" "}
+              {reply.intent === "mandi"
+                ? lang === "mr"
+                  ? "बाजारभाव"
+                  : lang === "hi"
+                  ? "मंडी भाव"
+                  : "Mandi"
+                : reply.intent === "disease"
+                ? lang === "mr"
+                  ? "रोग तपासणी"
+                  : lang === "hi"
+                  ? "रोग जांच"
+                  : "Disease"
+                : reply.intent === "fertilizer"
+                ? lang === "mr"
+                  ? "खत मात्रा"
+                  : lang === "hi"
+                  ? "खाद मात्रा"
+                  : "Fertilizer"
+                : reply.intent === "weather"
+                ? lang === "mr"
+                  ? "हवामान"
+                  : lang === "hi"
+                  ? "मौसम"
+                  : "Weather"
+                : reply.intent === "help"
+                ? lang === "mr"
+                  ? "मदत"
+                  : lang === "hi"
+                  ? "सहायता"
+                  : "Help"
+                : reply.intent}
             </span>
             <button
               type="button"
               onClick={handleSpeakReply}
               disabled={speaking}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#260337] text-xs sm:text-sm font-semibold text-white hover:bg-[#3D1A4D] disabled:opacity-60 active:scale-95 transition-transform"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#556B2F] text-xs sm:text-sm font-semibold text-white hover:bg-[#354414] disabled:opacity-60 active:scale-95 transition-transform"
             >
               <Volume2 className="h-4 w-4" />
               <span>{speaking ? t.speaking : t.listen}</span>
             </button>
           </div>
 
-          <p className="text-sm sm:text-base text-[#1E1A1E] leading-relaxed">{reply.reply_text}</p>
+          <p className="text-sm sm:text-base text-[#1F2414] leading-relaxed">{reply.reply_text}</p>
 
           {onNavigateTab && INTENT_TAB_MAP[reply.intent] && (
             <button
               type="button"
               onClick={() => onNavigateTab(INTENT_TAB_MAP[reply.intent].tab)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#166534] text-white text-xs sm:text-sm font-semibold hover:bg-[#14532D] transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-[#556B2F] text-white text-xs sm:text-sm font-semibold hover:bg-[#1E3F31] transition-colors"
             >
               <span>{INTENT_TAB_MAP[reply.intent].labels[lang]}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           )}
 
-          <div className="rounded-xl bg-[#FAF1F7] border border-[#CFC3CE] px-3.5 py-2.5 text-xs text-[#4C444D] font-mono tabular-nums">
-            <span className="font-sans font-semibold text-[#1E1A1E]">{t.kvkEscalation}</span>{" "}
+          <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] px-3.5 py-2.5 text-xs text-[#495238] font-mono tabular-nums">
+            <span className="font-sans font-semibold text-[#1F2414]">{t.kvkEscalation}</span>{" "}
             {reply.kvk_contact}
           </div>
 

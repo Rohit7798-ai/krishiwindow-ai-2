@@ -40,7 +40,13 @@ export default function HomePage() {
       const rawInput = localStorage.getItem(STORAGE_INPUT_KEY);
       const rawCtx = localStorage.getItem(STORAGE_CONTEXT_KEY);
       if (rawInput) setSavedInput(JSON.parse(rawInput));
-      if (rawCtx) setContext(JSON.parse(rawCtx));
+      if (rawCtx) {
+        const parsedCtx: FarmContextResponse = JSON.parse(rawCtx);
+        setContext(parsedCtx);
+        if (rawInput && !parsedCtx.stage?.actions_i18n && navigator.onLine) {
+          void handleOnboardingSubmit(JSON.parse(rawInput));
+        }
+      }
     } catch {
       // ignore corrupted local storage
     }
@@ -94,8 +100,8 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#FFF7FB] text-[#1E1A1E] px-4 py-4 sm:px-6 lg:px-8">
-      <header className="mx-auto max-w-5xl mb-5 pb-3 border-b border-[#CFC3CE] flex flex-wrap items-center justify-between gap-3">
+    <main className="min-h-screen bg-[#F7F4EC] text-[#1F2414] px-4 py-4 sm:px-6 lg:px-8">
+      <header className="mx-auto max-w-5xl mb-5 pb-3 border-b border-[#C9C4B0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -104,10 +110,10 @@ export default function HomePage() {
             className="h-10 w-10 rounded-full object-cover shrink-0"
           />
           <div>
-            <h1 className="font-display text-lg font-bold text-[#1E1A1E] leading-tight">
+            <h1 className="font-display text-lg font-bold text-[#1F2414] leading-tight">
               {HEADER_TEXT[lang].title}
             </h1>
-            <p className="text-xs font-medium text-[#4C444D]">{HEADER_TEXT[lang].subtitle}</p>
+            <p className="text-xs font-medium text-[#495238]">{HEADER_TEXT[lang].subtitle}</p>
           </div>
         </div>
 
@@ -115,14 +121,14 @@ export default function HomePage() {
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs font-medium tabular-nums ${
               offline
-                ? "border-[#B45309]/30 bg-[#FEF3C7] text-[#78350F]"
-                : "border-[#15803D]/30 bg-[#DCFCE7] text-[#14532D]"
+                ? "border-[#C65D36]/30 bg-[#FCE8E0] text-[#6D2812]"
+                : "border-[#477A65]/30 bg-[#E2EFE9] text-[#1E3F31]"
             }`}
           >
             {offline ? (
-              <WifiOff className="h-3.5 w-3.5 text-[#B45309]" />
+              <WifiOff className="h-3.5 w-3.5 text-[#C65D36]" />
             ) : (
-              <Wifi className="h-3.5 w-3.5 text-[#15803D]" />
+              <Wifi className="h-3.5 w-3.5 text-[#477A65]" />
             )}
             <span className="hidden sm:inline">
               {offline ? HEADER_TEXT[lang].offline : HEADER_TEXT[lang].online}
@@ -131,7 +137,7 @@ export default function HomePage() {
           <div
             role="group"
             aria-label="Language selector"
-            className="inline-flex items-center rounded-full border border-[#CFC3CE] bg-white p-1 gap-0.5"
+            className="inline-flex items-center rounded-full border border-[#C9C4B0] bg-white p-1 gap-0.5"
           >
             {(["mr", "hi", "en"] as Lang[]).map((l) => (
               <button
@@ -141,8 +147,8 @@ export default function HomePage() {
                 aria-pressed={lang === l}
                 className={`min-h-[38px] rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                   lang === l
-                    ? "bg-[#260337] text-white"
-                    : "text-[#4C444D] hover:bg-[#FAF1F7]"
+                    ? "bg-[#556B2F] text-white"
+                    : "text-[#495238] hover:bg-[#F1EDE1]"
                 }`}
               >
                 {l === "mr" ? "मराठी" : l === "hi" ? "हिंदी" : "EN"}
@@ -159,6 +165,7 @@ export default function HomePage() {
           loading={loading}
           error={error}
           onSubmit={handleOnboardingSubmit}
+          onCancel={context ? () => setEditing(false) : undefined}
         />
       ) : (
         <FarmDashboard lang={lang} data={context} onEdit={() => setEditing(true)} />
