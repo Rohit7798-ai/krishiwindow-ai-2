@@ -3,8 +3,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
-from app.engines.whatsapp import build_whatsapp_reply
+from app.engines.whatsapp import build_chat_turn, build_whatsapp_reply
 from app.schemas.phase3 import (
+    ChatTurnRequest,
+    ChatTurnResponse,
     VoiceSynthesizeRequest,
     VoiceSynthesizeResponse,
     VoiceTranscribeRequest,
@@ -71,6 +73,11 @@ async def simulate_whatsapp(payload: WhatsAppSimulateRequest) -> WhatsAppReplyRe
         latitude=payload.latitude,
         longitude=payload.longitude,
     )
+
+
+@router.post("/chat/turn", response_model=ChatTurnResponse)
+async def chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
+    return await build_chat_turn(payload)
 
 
 @router.post("/voice/transcribe", response_model=VoiceTranscribeResponse)

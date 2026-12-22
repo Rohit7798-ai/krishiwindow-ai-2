@@ -292,3 +292,24 @@ export interface VoiceSynthesizeResponse {
   fallback_text: string;
   trust: TrustMetadata;
 }
+
+export type ChatActionType =
+  | "none"
+  | "navigate_tab"
+  | "set_mandi_filter"
+  | "add_diary_entry"
+  | "toggle_task"
+  | "open_farm_edit"
+  | "read_hero"
+  | "call_kvk";
+
+export interface ChatTurnResponse {
+  intent: "weather" | "mandi" | "disease" | "fertilizer" | "navigation" | "diary" | "task" | "farm_edit" | "help";
+  reply_text: string;
+  action: ChatActionType;
+  action_params: Record<string, unknown>;
+  quick_replies: string[];
+  kvk_contact: string;
+  source: string;
+  trust: TrustMetadata;
+}

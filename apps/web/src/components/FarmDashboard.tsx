@@ -15,7 +15,6 @@ import {
   Landmark,
   LayoutDashboard,
   Leaf,
-  Mic,
   ShoppingBag,
   Sprout,
   Store,
@@ -24,22 +23,21 @@ import {
   Wind,
 } from "lucide-react";
 import { localizeWeatherAlert } from "@/lib/i18n";
-import type { FarmContextResponse, Lang } from "@/lib/types";
+import type { ChatActionType, CropId, DistrictId, FarmContextResponse, Lang } from "@/lib/types";
 import { DiseaseScannerPanel } from "./DiseaseScannerPanel";
 import { FarmDiaryPanel } from "./FarmDiaryPanel";
 import { InputPricesPanel } from "./InputPricesPanel";
 import { MandiAdvisorPanel } from "./MandiAdvisorPanel";
-import { ReachPanel } from "./ReachPanel";
 import { SchemesPanel } from "./SchemesPanel";
+import { SpeakChatDrawer } from "./SpeakChatDrawer";
 import { TrustPanel } from "./TrustPanel";
 
-type PrimaryTab = "overview" | "disease" | "reach" | "mandi" | "more";
+type PrimaryTab = "overview" | "disease" | "mandi" | "more";
 type MoreSubTab = "inputs" | "diary" | "schemes";
 
 const PRIMARY_TABS: { id: PrimaryTab; labels: Record<Lang, string>; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "overview", labels: { en: "Today", mr: "आज", hi: "आज" }, icon: LayoutDashboard },
   { id: "disease", labels: { en: "Scan", mr: "तपासणी", hi: "स्कैन" }, icon: Camera },
-  { id: "reach", labels: { en: "Speak", mr: "बोला", hi: "बोलें" }, icon: Mic },
   { id: "mandi", labels: { en: "Mandi", mr: "बाजारभाव", hi: "मंडी" }, icon: Store },
   { id: "more", labels: { en: "More", mr: "अधिक", hi: "अधिक" }, icon: Grid2x2 },
 ];
@@ -205,6 +203,11 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [heroTrustOpen, setHeroTrustOpen] = useState(false);
   const [weatherExpanded, setWeatherExpanded] = useState(false);
+  const [mandiOverride, setMandiOverride] = useState<{
+    crop_id?: CropId;
+    district?: DistrictId;
+    quantity_qtl?: number;
+  } | null>(null);
   const trustSectionRef = useRef<HTMLDivElement | null>(null);
 
   const navigateTo = (target: "overview" | "disease" | "inputs" | "mandi" | "diary" | "schemes") => {
@@ -213,6 +216,47 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       setActiveTab("more");
     } else {
       setActiveTab(target);
+    }
+  };
+
+  const handleVoiceAction = (action: ChatActionType, params: Record<string, unknown>) => {
+    if (action === "navigate_tab" && typeof params.tab === "string") {
+      const target = params.tab as "overview" | "disease" | "inputs" | "mandi" | "diary" | "schemes";
+      navigateTo(target);
+    } else if (action === "set_mandi_filter") {
+      setMandiOverride({
+        crop_id: params.crop_id as CropId | undefined,
+        district: params.district as DistrictId | undefined,
+        quantity_qtl: typeof params.quantity_qtl === "number" ? params.quantity_qtl : undefined,
+      });
+      setActiveTab("mandi");
+    } else if (action === "toggle_task") {
+      const idx = typeof params.task_index === "number" ? params.task_index : 0;
+      setCheckedTasks((prev) => ({ ...prev, [idx]: true }));
+      setActiveTab("overview");
+    } else if (action === "add_diary_entry") {
+      const storageKey = `kw2_diary_${data.crop_id}_${data.location.district}`;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const existing = raw ? JSON.parse(raw) : [];
+        const newEntry = {
+          log_date: new Date().toISOString().slice(0, 10),
+          category: String(params.category ?? "other"),
+          item_name: String(params.item_name ?? "Voice entry"),
+          cost_inr: Number(params.cost_inr ?? 0),
+          revenue_inr: Number(params.revenue_inr ?? 0),
+          notes: "Added by voice",
+        };
+        localStorage.setItem(storageKey, JSON.stringify([newEntry, ...(Array.isArray(existing) ? existing : [])]));
+      } catch {
+        // ignore storage errors
+      }
+      navigateTo("diary");
+    } else if (action === "open_farm_edit") {
+      onEdit();
+    } else if (action === "read_hero") {
+      setActiveTab("overview");
+      speakText("hero", `${heroTitle}. ${heroMessage}`);
     }
   };
 
@@ -711,8 +755,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       )}
 
       {activeTab === "disease" && <DiseaseScannerPanel lang={lang} farm={data} />}
-      {activeTab === "mandi" && <MandiAdvisorPanel lang={lang} farm={data} />}
-      {activeTab === "reach" && <ReachPanel lang={lang} farm={data} onNavigateTab={navigateTo} />}
+      {activeTab === "mandi" && <MandiAdvisorPanel lang={lang} farm={data} filterOverride={mandiOverride} />}
       {activeTab === "more" && (
         <div className="space-y-4">
           <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-[#C9C4B0] bg-white p-1.5">
@@ -740,64 +783,32 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
         </div>
       )}
 
-      {/* Sticky Mobile Bottom Nav (5 core destinations) */}
+      {/* Sticky Mobile Bottom Nav (4 clean destinations so Floating Chatbot Icon has breathing room) */}
       <nav
         aria-label="Primary mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-30 sm:hidden bg-white border-t border-[#C9C4B0] px-3 py-2 flex items-center justify-around gap-1"
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab("overview")}
-          className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "overview" ? "text-[#556B2F]" : "text-[#495238]"
-          }`}
-        >
-          <LayoutDashboard className="h-5 w-5" />
-          <span>{PRIMARY_TABS[0].labels[lang]}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("disease")}
-          className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "disease" ? "text-[#556B2F]" : "text-[#495238]"
-          }`}
-        >
-          <Camera className="h-5 w-5" />
-          <span>{PRIMARY_TABS[1].labels[lang]}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("reach")}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 rounded-full bg-[#556B2F] text-white text-sm font-semibold shadow-sm"
-        >
-          <Mic className="h-4 w-4" />
-          <span>{PRIMARY_TABS[2].labels[lang]}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("mandi")}
-          className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "mandi" ? "text-[#556B2F]" : "text-[#495238]"
-          }`}
-        >
-          <Store className="h-5 w-5" />
-          <span>{PRIMARY_TABS[3].labels[lang]}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("more")}
-          className={`flex flex-col items-center justify-center min-w-[56px] min-h-[48px] text-xs font-semibold ${
-            activeTab === "more" ? "text-[#556B2F]" : "text-[#495238]"
-          }`}
-        >
-          <Grid2x2 className="h-5 w-5" />
-          <span>{PRIMARY_TABS[4].labels[lang]}</span>
-        </button>
+        {PRIMARY_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center justify-center min-w-[60px] min-h-[48px] text-xs font-semibold ${
+                active ? "text-[#556B2F]" : "text-[#495238]"
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{tab.labels[lang]}</span>
+            </button>
+          );
+        })}
       </nav>
+
+      {/* Floating Chatbot Icon + Slide-up Voice/Text Chat Drawer */}
+      <SpeakChatDrawer lang={lang} farm={data} onExecuteAction={handleVoiceAction} />
     </div>
   );
 }

@@ -1,10 +1,18 @@
 from datetime import datetime, timezone
+import os
+import re
+import httpx
 
 from app.core.loader import load_crop, load_districts, load_mandi_history
 from app.engines.phase2 import build_mandi_advisor, scan_crop_disease
 from app.schemas.farm import CropId, DistrictId, TrustMetadata
 from app.schemas.phase2 import DiseaseScanRequest
-from app.schemas.phase3 import LangCode, WhatsAppReplyResponse
+from app.schemas.phase3 import (
+    ChatTurnRequest,
+    ChatTurnResponse,
+    LangCode,
+    WhatsAppReplyResponse,
+)
 
 
 def _detect_intent(text: str) -> str:
@@ -122,8 +130,14 @@ async def build_whatsapp_reply(
             for dis in crop_cfg.get("diseases", []):
                 dis_mr = dis.get("names", {}).get("mr", "")
                 dis_hi = dis.get("names", {}).get("hi", "")
-                if (dis_mr and dis_mr in msg_norm) or (dis_hi and dis_hi in msg_norm) or any(
-                    kw in msg_norm for kw in ("करपा", "ठिपके", "फुलकिडे", "बोंडअळी", "पनामा", "सिगाटोका") if kw in dis_mr
+                if (
+                    (dis_mr and dis_mr in msg_norm)
+                    or (dis_hi and dis_hi in msg_norm)
+                    or any(
+                        kw in msg_norm
+                        for kw in ("करपा", "ठिपके", "फुलकिडे", "बोंडअळी", "पनामा", "सिगाटोका", "धब्बा", "झुलसा", "थ्रिप्स", "सुंडी")
+                        if kw in dis_mr or kw in dis_hi
+                    )
                 ):
                     matched_top = type("Match", (), {
                         "names": dis["names"],
@@ -231,8 +245,13 @@ async def build_whatsapp_reply(
         th = stage["weather_thresholds"]
         if lang == "mr":
             reply = (
-                f"[{crop_name} · {dist_name}] फवारणीसाठी वारा < {th['spray_max_wind_kmh']} km/h असावा. "
-                f"७२ तासांत पाऊस > {th['rain_alert_mm_72h']} mm असल्यास निचरा/काढणीची काळजी घ्या."
+                f"[{crop_name} · {dist_name}] फवारणीसाठी वारा < {th['spray_max_wind_kmh']} किमी/तास असावा. "
+                f"७२ तासांत पाऊस > {th['rain_alert_mm_72h']} मिमी असल्यास निचरा/काढणीची काळजी घ्या."
+            )
+        elif lang == "hi":
+            reply = (
+                f"[{crop_name} · {dist_name}] छिड़काव के लिए हवा < {th['spray_max_wind_kmh']} किमी/घंटा होनी चाहिए। "
+                f"72 घंटों में बारिश > {th['rain_alert_mm_72h']} मिमी हो तो जल निकासी व कटाई का ध्यान रखें।"
             )
         else:
             reply = (
@@ -272,4 +291,241 @@ async def build_whatsapp_reply(
             freshness=now_iso,
             confidence="high",
         ),
+    )
+
+
+def _quick_replies(lang: LangCode, intent: str) -> list[str]:
+    if lang == "mr":
+        if intent == "mandi":
+            return ["जळगाव केळी भाव", "खत मात्रा किती?", "आजचे पान उघडा"]
+        if intent == "disease":
+            return ["रोग स्कॅनर उघडा", "फवारणी करू का?", "खत मात्रा किती?"]
+        return ["कांदा भाव काय आहे?", "फवारणी करू का?", "रोग स्कॅनर उघडा"]
+    if lang == "hi":
+        if intent == "mandi":
+            return ["जलगांव केला भाव", "खाद मात्रा कितनी?", "आज का पेज खोलें"]
+        if intent == "disease":
+            return ["रोग स्कैनर खोलें", "छिड़काव करूं क्या?", "खाद मात्रा कितनी?"]
+        return ["मंडी भाव क्या है?", "छिड़काव करूं क्या?", "रोग स्कैनर खोलें"]
+    return ["Best mandi price?", "Is spraying safe?", "Open disease scanner"]
+
+
+async def build_chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    lang = payload.lang
+    msg = payload.message_text.strip()
+    low = msg.lower()
+
+    districts_cfg = load_districts()
+    crop_cfg = load_crop(payload.crop_id)
+    dist_cfg = districts_cfg[payload.district]
+    kvk = dist_cfg["kvk"]
+    kvk_line = f"{kvk['name']} ({kvk['phone']})"
+
+    # 1. Task completion by voice
+    if any(k in low for k in ("पहिले काम", "पहला काम", "task 1", "पहिलं काम", "दुसरे काम", "दूसरा काम", "task 2", "काम पूर्ण", "काम झाले", "काम हो गया")):
+        task_idx = 1 if any(k in low for k in ("दुसरे", "दूसरा", "2")) else 0
+        reply = (
+            f"आजचे काम #{task_idx + 1} पूर्ण म्हणून नोंदवले आहे."
+            if lang == "mr"
+            else f"आज का काम #{task_idx + 1} पूरा दर्ज किया गया है।"
+            if lang == "hi"
+            else f"Marked today's task #{task_idx + 1} as done."
+        )
+        return ChatTurnResponse(
+            intent="task",
+            reply_text=reply,
+            action="toggle_task",
+            action_params={"task_index": task_idx},
+            quick_replies=_quick_replies(lang, "task"),
+            kvk_contact=kvk_line,
+            source="KrishiWindow Voice Action Router",
+            trust=TrustMetadata(data_used=[f"crop={payload.crop_id}", "intent=task"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
+        )
+
+    # 2. Farm Diary logging by voice (requires explicit log verb + number)
+    amt_match = re.search(r"(\d[\d,]*)", msg)
+    if amt_match and any(k in low for k in ("नोंदव", "नोंद करा", "खर्च", "विक्री", "लिखो", "दर्ज", "log", "add expense", "spent", "sold")):
+        amount = float(amt_match.group(1).replace(",", ""))
+        is_sale = any(k in low for k in ("विक्री", "बिक्री", "sale", "sold", "उत्पन्न", "कमाई"))
+        cat = "harvest_sale" if is_sale else "fertilizer" if any(k in low for k in ("खत", "खाद", "युरिया", "dap", "urea", "npk")) else "pesticide" if any(k in low for k in ("फवारणी", "औषध", "दवा", "spray", "कीटकनाशक")) else "labor" if any(k in low for k in ("मजुरी", "मजदूरी", "labor")) else "seed" if any(k in low for k in ("बियाणे", "बीज", "seed")) else "other"
+        item_label = msg[:60]
+        reply = (
+            f"शेती नोंदवहीत ₹{int(amount):,} नोंदवले आहेत."
+            if lang == "mr"
+            else f"खेत डायरी में ₹{int(amount):,} दर्ज किए गए हैं।"
+            if lang == "hi"
+            else f"Logged ₹{int(amount):,} in your Farm Diary."
+        )
+        return ChatTurnResponse(
+            intent="diary",
+            reply_text=reply,
+            action="add_diary_entry",
+            action_params={
+                "item_name": item_label,
+                "category": cat,
+                "cost_inr": 0.0 if is_sale else amount,
+                "revenue_inr": amount if is_sale else 0.0,
+            },
+            quick_replies=["शेती नोंदवही उघडा" if lang == "mr" else "खेत डायरी खोलें" if lang == "hi" else "Open diary", *_quick_replies(lang, "diary")[:2]],
+            kvk_contact=kvk_line,
+            source="KrishiWindow Voice Action Router",
+            trust=TrustMetadata(data_used=[f"crop={payload.crop_id}", "intent=diary"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
+        )
+
+    # 3. Open Farm Setup / Read Hero Advice
+    if any(k in low for k in ("शेत बदला", "पीक बदला", "खेत बदल", "फसल बदल", "change farm", "edit farm")):
+        reply = (
+            "शेताची माहिती बदलण्यासाठी फॉर्म उघडत आहे."
+            if lang == "mr"
+            else "खेत की जानकारी बदलने के लिए फॉर्म खोल रहे हैं।"
+            if lang == "hi"
+            else "Opening Farm Setup so you can update your plot."
+        )
+        return ChatTurnResponse(
+            intent="farm_edit",
+            reply_text=reply,
+            action="open_farm_edit",
+            quick_replies=_quick_replies(lang, "farm_edit"),
+            kvk_contact=kvk_line,
+            source="KrishiWindow Voice Action Router",
+            trust=TrustMetadata(data_used=["intent=farm_edit"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
+        )
+
+    if any(k in low for k in ("आजचा सल्ला वाच", "मुख्य सल्ला", "आज की सलाह", "read advice", "read hero")):
+        reply = (
+            "आजचा मुख्य सल्ला वाचून दाखवत आहे."
+            if lang == "mr"
+            else "आज की मुख्य सलाह सुना रहे हैं।"
+            if lang == "hi"
+            else "Reading today's priority decision."
+        )
+        return ChatTurnResponse(
+            intent="navigation",
+            reply_text=reply,
+            action="read_hero",
+            quick_replies=_quick_replies(lang, "weather"),
+            kvk_contact=kvk_line,
+            source="KrishiWindow Voice Action Router",
+            trust=TrustMetadata(data_used=["intent=read_hero"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
+        )
+
+    # 4. Direct tab navigation commands
+    nav_tab: str | None = None
+    if any(k in low for k in ("उघड", "दाखव", "जा", "खोल", "दिखाओ", "open", "show", "go to")):
+        if any(k in low for k in ("स्कॅनर", "रोग तपास", "रोग स्कैन", "scanner", "फोटो तपास")):
+            nav_tab = "disease"
+        elif any(k in low for k in ("मंडी", "बाजार", "mandi")):
+            nav_tab = "mandi"
+        elif any(k in low for k in ("निविष्ठा", "खत माहिती", "इनपुट", "खाद", "inputs", "fertilizer")):
+            nav_tab = "inputs"
+        elif any(k in low for k in ("नोंदवही", "डायरी", "diary", "हिशोब")):
+            nav_tab = "diary"
+        elif any(k in low for k in ("योजना", "scheme", "सबसिडी")):
+            nav_tab = "schemes"
+        elif any(k in low for k in ("आज", "मुख्य पान", "today", "home")):
+            nav_tab = "overview"
+
+    if nav_tab:
+        tab_names = {
+            "overview": {"mr": "आजचे पान", "hi": "आज का पेज", "en": "Today's Dashboard"},
+            "disease": {"mr": "रोग स्कॅनर", "hi": "रोग स्कैनर", "en": "Disease Scanner"},
+            "mandi": {"mr": "बाजारभाव सल्लागार", "hi": "मंडी सलाहकार", "en": "Mandi Advisor"},
+            "inputs": {"mr": "खत व निविष्ठा", "hi": "खाद व इनपुट", "en": "Fertilizer & Inputs"},
+            "diary": {"mr": "शेती नोंदवही", "hi": "खेत डायरी", "en": "Farm Diary"},
+            "schemes": {"mr": "सरकारी योजना", "hi": "सरकारी योजनाएं", "en": "Government Schemes"},
+        }
+        tname = tab_names[nav_tab][lang]
+        reply = (
+            f"{tname} उघडत आहे."
+            if lang == "mr"
+            else f"{tname} खोल रहे हैं।"
+            if lang == "hi"
+            else f"Opening {tname}."
+        )
+        return ChatTurnResponse(
+            intent="navigation",
+            reply_text=reply,
+            action="navigate_tab",
+            action_params={"tab": nav_tab},
+            quick_replies=_quick_replies(lang, nav_tab),
+            kvk_contact=kvk_line,
+            source="KrishiWindow Voice Action Router",
+            trust=TrustMetadata(data_used=[f"tab={nav_tab}"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
+        )
+
+    # 5. Detect crop/district overrides for Mandi queries
+    target_crop: CropId = (
+        "cotton" if any(k in low for k in ("कापूस", "कपास", "cotton"))
+        else "banana" if any(k in low for k in ("केळी", "केला", "banana"))
+        else "onion" if any(k in low for k in ("कांदा", "प्याज", "onion"))
+        else payload.crop_id
+    )
+    target_dist: DistrictId = (
+        "dhule" if any(k in low for k in ("धुळे", "धुले", "dhule"))
+        else "jalgaon" if any(k in low for k in ("जळगाव", "जलगांव", "jalgaon"))
+        else "nashik" if any(k in low for k in ("नाशिक", "नासिक", "nashik"))
+        else payload.district
+    )
+    qtl_match = re.search(r"(\d+)\s*(?:क्विंटल|qtl|quintal)", low)
+    target_qtl = int(qtl_match.group(1)) if qtl_match else None
+
+    base_reply = await build_whatsapp_reply(
+        from_number="in-app-voice",
+        district=target_dist,
+        crop_id=target_crop,
+        lang=lang,
+        message_text=msg,
+        latitude=payload.latitude if target_dist == payload.district else None,
+        longitude=payload.longitude if target_dist == payload.district else None,
+    )
+
+    action: str = "none"
+    action_params: dict[str, Any] = {}
+    if base_reply.intent == "mandi" and (target_crop != payload.crop_id or target_dist != payload.district or target_qtl):
+        action = "set_mandi_filter"
+        action_params = {"crop_id": target_crop, "district": target_dist}
+        if target_qtl:
+            action_params["quantity_qtl"] = target_qtl
+
+    reply_text = base_reply.reply_text
+    # If question fell through to generic help and GEMINI_API_KEY is configured, answer conversationally grounded in farm context
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if base_reply.intent == "help" and gemini_key:
+        try:
+            lang_label = {"mr": "Marathi", "hi": "Hindi", "en": "English"}[lang]
+            history_str = "\n".join(f"{h.role}: {h.text}" for h in payload.history[-4:])
+            prompt = (
+                f"You are Smart Shetkari, a warm, practical farming assistant speaking in natural {lang_label}.\n"
+                f"Farmer context: district={payload.district}, crop={crop_cfg['names']['en']}, area={payload.area_acres} acres, KVK={kvk_line}.\n"
+                f"Recent chat:\n{history_str}\n"
+                f"Farmer asks: {msg}\n"
+                "Give a concise, helpful 2-3 sentence answer in natural spoken "
+                f"{lang_label}. Never invent chemical spray dosages; advise checking KVK for chemical doses."
+            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
+                r.raise_for_status()
+                cand = (
+                    r.json().get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                    .strip()
+                )
+                if cand:
+                    reply_text = cand
+        except Exception:
+            pass
+
+    return ChatTurnResponse(
+        intent=base_reply.intent,
+        reply_text=reply_text,
+        action=action,  # type: ignore[arg-type]
+        action_params=action_params,
+        quick_replies=_quick_replies(lang, base_reply.intent),
+        kvk_contact=base_reply.kvk_contact,
+        source=base_reply.source,
+        trust=base_reply.trust,
     )

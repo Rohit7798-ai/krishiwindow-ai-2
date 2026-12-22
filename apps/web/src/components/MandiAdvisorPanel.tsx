@@ -97,15 +97,25 @@ const LABELS: Record<Lang, Record<string, string>> = {
 interface Props {
   lang: Lang;
   farm: FarmContextResponse;
+  filterOverride?: { crop_id?: CropId; district?: DistrictId; quantity_qtl?: number } | null;
 }
 
-export function MandiAdvisorPanel({ lang, farm }: Props) {
+export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
   const t = LABELS[lang];
-  const [selectedCrop, setSelectedCrop] = useState<CropId>(farm.crop_id);
-  const [selectedDistrict, setSelectedDistrict] = useState<DistrictId>(farm.location.district);
-  const [quantityQtl, setQuantityQtl] = useState<string>(() =>
-    String(Math.max(10, Math.round(farm.area.acres * 15)))
+  const [selectedCrop, setSelectedCrop] = useState<CropId>(filterOverride?.crop_id ?? farm.crop_id);
+  const [selectedDistrict, setSelectedDistrict] = useState<DistrictId>(
+    filterOverride?.district ?? farm.location.district
   );
+  const [quantityQtl, setQuantityQtl] = useState<string>(() =>
+    String(filterOverride?.quantity_qtl ?? Math.max(10, Math.round(farm.area.acres * 15)))
+  );
+
+  useEffect(() => {
+    if (!filterOverride) return;
+    if (filterOverride.crop_id) setSelectedCrop(filterOverride.crop_id);
+    if (filterOverride.district) setSelectedDistrict(filterOverride.district);
+    if (filterOverride.quantity_qtl) setQuantityQtl(String(filterOverride.quantity_qtl));
+  }, [filterOverride]);
   const [data, setData] = useState<MandiAdvisorResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
