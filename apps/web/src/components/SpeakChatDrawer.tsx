@@ -7,13 +7,14 @@ import {
   MessageCircle,
   Mic,
   PhoneCall,
+  Radio,
   Send,
   Sprout,
+  Square,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
-import { fetchWithRetry } from "@/lib/network";
 import type {
   ChatActionType,
   ChatTurnResponse,
@@ -29,6 +30,8 @@ const SPEECH_LANG_MAP: Record<Lang, string> = {
   hi: "hi-IN",
   en: "en-IN",
 };
+
+const STOP_WORDS = ["थांब", "बंद कर", "रुक जाओ", "रुको", "बंद करो", "stop", "exit"];
 
 interface ChatMsg {
   id: string;
@@ -55,6 +58,10 @@ const UI_TEXT: Record<
     placeholder: string;
     listen: string;
     listening: string;
+    tapToStop: string;
+    transcribing: string;
+    liveStart: string;
+    liveActive: string;
     callKvk: string;
     openAction: string;
     autoSpeakOn: string;
@@ -68,10 +75,14 @@ const UI_TEXT: Record<
     fabLabel: "मदत / बोला",
     title: "स्मार्ट शेतकरी सहाय्यक",
     welcome:
-      "नमस्कार! बोला किंवा टाइप करा — बाजारभाव, खत, रोग उपाय, खर्चाची नोंद किंवा कोणताही विभाग थेट आवाजाने उघडा.",
+      "नमस्कार! थेट बोला किंवा टाइप करा — बाजारभाव, खत, रोग उपाय, खर्चाची नोंद किंवा कोणताही विभाग आवाजाने नियंत्रित करा.",
     placeholder: "तुमचा प्रश्न विचारा किंवा टाइप करा...",
     listen: "ऐका",
     listening: "ऐकत आहे...",
+    tapToStop: "रेकॉर्डिंग थांबवण्यासाठी टॅप करा...",
+    transcribing: "आवाज ओळखत आहे...",
+    liveStart: "थेट संवाद",
+    liveActive: "थेट चालू",
     callKvk: "KVK संपर्क",
     openAction: "विभाग उघडा",
     autoSpeakOn: "आवाज चालू",
@@ -84,10 +95,14 @@ const UI_TEXT: Record<
     fabLabel: "मदद / बोलें",
     title: "स्मार्ट शेतकरी सहायक",
     welcome:
-      "नमस्ते! बोलें या लिखें — मंडी भाव, खाद, रोग उपाय, खर्च दर्ज करना या कोई भी सेक्शन सीधे आवाज़ से खोलें।",
+      "नमस्ते! सीधे बात करें या लिखें — मंडी भाव, खाद, रोग उपाय, खर्च दर्ज करना या कोई भी सेक्शन आवाज़ से चलाएं।",
     placeholder: "अपना सवाल पूछें या लिखें...",
     listen: "सुनें",
     listening: "सुन रहा है...",
+    tapToStop: "रिकॉर्डिंग रोकने के लिए टैप करें...",
+    transcribing: "आवाज़ समझ रहा है...",
+    liveStart: "लाइव बात",
+    liveActive: "लाइव चालू",
     callKvk: "KVK संपर्क",
     openAction: "सेक्शन खोलें",
     autoSpeakOn: "आवाज़ चालू",
@@ -100,10 +115,14 @@ const UI_TEXT: Record<
     fabLabel: "Ask / Speak",
     title: "Smart Shetkari Assistant",
     welcome:
-      "Namaste! Speak or type to check mandi prices, diseases, fertilizers, log expenses, or switch tabs hands-free.",
-    placeholder: "Ask by voice or type your question...",
+      "Namaste! Talk live or type to check mandi prices, diseases, fertilizers, log expenses, or switch tabs hands-free.",
+    placeholder: "Speak live or type your question...",
     listen: "Listen",
     listening: "Listening...",
+    tapToStop: "Listening... Tap to stop",
+    transcribing: "Transcribing voice...",
+    liveStart: "Live Talk",
+    liveActive: "Live On",
     callKvk: "Call KVK",
     openAction: "Open section",
     autoSpeakOn: "Voice on",
@@ -118,13 +137,34 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   const t = UI_TEXT[lang];
   const [open, setOpen] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
+  const [liveMode, setLiveMode] = useState(false);
   const [listening, setListening] = useState(false);
+  const [recordingMode, setRecordingMode] = useState<"speech" | "recorder" | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [inputText, setInputText] = useState("");
+  const [interimText, setInterimText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [quickReplies, setQuickReplies] = useState<string[]>(t.defaultChips);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelledRecordingRef = useRef(false);
+  const fallbackTriggeredRef = useRef(false);
+  const liveModeRef = useRef(false);
+  const speechQueueRef = useRef<string[]>([]);
+  const speakingRef = useRef(false);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    liveModeRef.current = liveMode;
+  }, [liveMode]);
 
   useEffect(() => {
     setQuickReplies(t.defaultChips);
@@ -134,20 +174,117 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     if (open) {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
     }
-  }, [messages, open]);
+  }, [messages, open, interimText]);
 
-  const speakText = async (text: string) => {
-    if (typeof window === "undefined") return;
+  const cancelSpeech = () => {
+    speechQueueRef.current = [];
+    speakingRef.current = false;
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  const clearRecordTimeout = () => {
+    if (recordTimeoutRef.current) {
+      clearTimeout(recordTimeoutRef.current);
+      recordTimeoutRef.current = null;
+    }
+  };
+
+  const stopMediaStream = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+  };
+
+  const stopRecordingAndTranscribe = () => {
+    clearRecordTimeout();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        stopMediaStream();
+        setListening(false);
+        setRecordingMode(null);
+      }
+    }
+  };
+
+  const cancelAllListening = () => {
+    clearRecordTimeout();
+    fallbackTriggeredRef.current = false;
+    cancelledRecordingRef.current = true;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    mediaRecorderRef.current = null;
+    stopMediaStream();
+    setListening(false);
+    setRecordingMode(null);
+    setInterimText("");
+  };
+
+  useEffect(() => {
+    return () => {
+      cancelAllListening();
+      cancelSpeech();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const playNextSentence = async (onQueueEmpty?: () => void) => {
+    if (speakingRef.current || speechQueueRef.current.length === 0) {
+      if (!speakingRef.current && speechQueueRef.current.length === 0) {
+        onQueueEmpty?.();
+      }
+      return;
+    }
+    const nextText = speechQueueRef.current.shift() ?? "";
+    if (!nextText.trim()) {
+      void playNextSentence(onQueueEmpty);
+      return;
+    }
+    speakingRef.current = true;
+
+    const finishOne = () => {
+      speakingRef.current = false;
+      if (speechQueueRef.current.length > 0) {
+        void playNextSentence(onQueueEmpty);
+      } else {
+        onQueueEmpty?.();
+      }
+    };
+
     try {
       const res = await fetch(`${API_BASE}/api/v1/voice/synthesize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.slice(0, 500), lang }),
+        body: JSON.stringify({ text: nextText.slice(0, 500), lang }),
       });
       if (res.ok) {
         const data: VoiceSynthesizeResponse = await res.json();
         if (data.audio_base64) {
           const audio = new Audio(`data:${data.mime_type ?? "audio/wav"};base64,${data.audio_base64}`);
+          activeAudioRef.current = audio;
+          audio.onended = finishOne;
+          audio.onerror = finishOne;
           await audio.play();
           return;
         }
@@ -155,11 +292,239 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     } catch {
       // fall back to browser speechSynthesis
     }
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      const utter = new SpeechSynthesisUtterance(nextText);
       utter.lang = SPEECH_LANG_MAP[lang];
+      utter.onend = finishOne;
+      utter.onerror = finishOne;
       window.speechSynthesis.speak(utter);
+    } else {
+      finishOne();
+    }
+  };
+
+  const enqueueSentence = (sentence: string, onQueueEmpty?: () => void) => {
+    if (!sentence.trim()) return;
+    speechQueueRef.current.push(sentence.trim());
+    void playNextSentence(onQueueEmpty);
+  };
+
+  const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === "string" ? reader.result : "";
+        const base64 = result.includes(",") ? result.split(",")[1] ?? "" : result;
+        resolve(base64);
+      };
+      reader.onerror = () => reject(new Error("FileReader failed"));
+      reader.readAsDataURL(blob);
+    });
+
+  const startMediaRecording = async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError(t.micUnsupported);
+      setLiveMode(false);
+      setListening(false);
+      setRecordingMode(null);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      cancelledRecordingRef.current = false;
+      audioChunksRef.current = [];
+
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      const supportedMime =
+        typeof MediaRecorder.isTypeSupported === "function"
+          ? candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? ""
+          : "";
+
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        clearRecordTimeout();
+        stopMediaStream();
+        mediaRecorderRef.current = null;
+        setListening(false);
+        setRecordingMode(null);
+
+        if (cancelledRecordingRef.current) {
+          return;
+        }
+
+        const rawMime = supportedMime || recorder.mimeType || "audio/webm";
+        const cleanMime = rawMime.split(";")[0] || "audio/webm";
+        const audioBlob = new Blob(audioChunksRef.current, { type: rawMime });
+        audioChunksRef.current = [];
+
+        if (audioBlob.size === 0) {
+          setError(t.micFailed);
+          setLiveMode(false);
+          return;
+        }
+
+        setTranscribing(true);
+        try {
+          const audioBase64 = await blobToBase64(audioBlob);
+          if (!audioBase64) {
+            setError(t.micFailed);
+            setLiveMode(false);
+            return;
+          }
+
+          const res = await fetch(`${API_BASE}/api/v1/voice/transcribe`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio_base64: audioBase64,
+              mime_type: cleanMime,
+              lang,
+            }),
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data: { transcript?: string } = await res.json();
+          const transcript = (data.transcript ?? "").trim();
+          if (!transcript) {
+            setError(t.micFailed);
+            setLiveMode(false);
+            return;
+          }
+          if (STOP_WORDS.some((w) => transcript.toLowerCase().includes(w))) {
+            setLiveMode(false);
+            return;
+          }
+          void sendMessage(transcript);
+        } catch {
+          setError(t.micFailed);
+          setLiveMode(false);
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      setListening(true);
+      setRecordingMode("recorder");
+      recorder.start();
+      recordTimeoutRef.current = setTimeout(() => {
+        stopRecordingAndTranscribe();
+      }, 8000);
+    } catch {
+      stopMediaStream();
+      setListening(false);
+      setRecordingMode(null);
+      setError(t.micFailed);
+      setLiveMode(false);
+    }
+  };
+
+  const startListening = () => {
+    // Barge-in: stop bot audio immediately when user taps mic
+    cancelSpeech();
+    setError(null);
+
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      void startMediaRecording();
+      return;
+    }
+
+    fallbackTriggeredRef.current = false;
+    setListening(true);
+    setRecordingMode("speech");
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rec = new (SpeechRec as any)();
+    recognitionRef.current = rec;
+    rec.lang = SPEECH_LANG_MAP[lang];
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (ev: any) => {
+      let interim = "";
+      let finalStr = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const piece = ev.results[i]?.[0]?.transcript ?? "";
+        if (ev.results[i].isFinal) finalStr += piece;
+        else interim += piece;
+      }
+      setInterimText(interim);
+      if (finalStr.trim()) {
+        setInterimText("");
+        setListening(false);
+        setRecordingMode(null);
+        recognitionRef.current = null;
+        if (STOP_WORDS.some((w) => finalStr.toLowerCase().includes(w))) {
+          setLiveMode(false);
+          return;
+        }
+        void sendMessage(finalStr.trim());
+      }
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onerror = (ev: any) => {
+      const errCode = String(ev?.error ?? "");
+      recognitionRef.current = null;
+      setInterimText("");
+
+      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+        setListening(false);
+        setRecordingMode(null);
+        setLiveMode(false);
+        setError(t.micFailed);
+        return;
+      }
+
+      fallbackTriggeredRef.current = true;
+      void startMediaRecording();
+    };
+
+    rec.onend = () => {
+      if (fallbackTriggeredRef.current) {
+        return;
+      }
+      recognitionRef.current = null;
+      setListening(false);
+      setRecordingMode(null);
+      setInterimText("");
+    };
+
+    try {
+      rec.start();
+    } catch {
+      fallbackTriggeredRef.current = true;
+      recognitionRef.current = null;
+      void startMediaRecording();
     }
   };
 
@@ -167,15 +532,25 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     const msgText = (overrideText ?? inputText).trim();
     if (!msgText || loading) return;
 
+    cancelSpeech();
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: "user", text: msgText };
+    const botId = `b-${Date.now() + 1}`;
     const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    setMessages([...nextHistory, { id: botId, role: "assistant", text: "" }]);
     setInputText("");
     setError(null);
     setLoading(true);
 
+    let streamedText = "";
+    let sentenceBuf = "";
+    const maybeRelisten = () => {
+      if (liveModeRef.current) {
+        startListening();
+      }
+    };
+
     try {
-      const res = await fetchWithRetry(`${API_BASE}/api/v1/chat/turn`, {
+      const res = await fetch(`${API_BASE}/api/v1/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -190,26 +565,84 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
           history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
         }),
       });
-      const data: ChatTurnResponse = await res.json();
-      const botMsg: ChatMsg = {
-        id: `b-${Date.now()}`,
-        role: "assistant",
-        text: data.reply_text,
-        action: data.action,
-        actionParams: data.action_params,
-        kvkContact: data.kvk_contact,
-        intent: data.intent,
-      };
-      setMessages((prev) => [...prev, botMsg]);
-      if (data.quick_replies?.length) setQuickReplies(data.quick_replies);
 
-      if (data.action && data.action !== "none") {
-        onExecuteAction(data.action, data.action_params ?? {});
+      if (!res.ok || !res.body) {
+        throw new Error(`HTTP ${res.status}`);
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuf = "";
+      let currentEvent = "message";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sseBuf += decoder.decode(value, { stream: true });
+        const lines = sseBuf.split("\n");
+        sseBuf = lines.pop() ?? "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trimEnd();
+          if (line.startsWith("event:")) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            const payloadStr = line.slice(5).trim();
+            if (!payloadStr) continue;
+            const data = JSON.parse(payloadStr);
+
+            if (currentEvent === "action") {
+              const act = (data.action ?? "none") as ChatActionType;
+              const params = (data.action_params ?? {}) as Record<string, unknown>;
+              setMessages((prev) =>
+                prev.map((m) => (m.id === botId ? { ...m, action: act, actionParams: params } : m))
+              );
+              if (act !== "none") {
+                onExecuteAction(act, params);
+              }
+            } else if (currentEvent === "delta") {
+              const piece = String(data.text ?? "");
+              streamedText += piece;
+              sentenceBuf += piece;
+              setMessages((prev) =>
+                prev.map((m) => (m.id === botId ? { ...m, text: streamedText } : m))
+              );
+
+              if (autoSpeak) {
+                const match = sentenceBuf.match(/^([\s\S]*?[.।?!])(?:\s+|$)/);
+                if (match) {
+                  enqueueSentence(match[1]);
+                  sentenceBuf = sentenceBuf.slice(match[0].length);
+                }
+              }
+            } else if (currentEvent === "done") {
+              const doneData = data as Partial<ChatTurnResponse>;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === botId
+                    ? { ...m, intent: doneData.intent, kvkContact: doneData.kvk_contact }
+                    : m
+                )
+              );
+              if (doneData.quick_replies?.length) {
+                setQuickReplies(doneData.quick_replies);
+              }
+            }
+          }
+        }
+      }
+
       if (autoSpeak) {
-        void speakText(data.reply_text);
+        if (sentenceBuf.trim()) {
+          enqueueSentence(sentenceBuf.trim(), maybeRelisten);
+        } else if (!speakingRef.current && speechQueueRef.current.length === 0) {
+          maybeRelisten();
+        }
+      } else {
+        maybeRelisten();
       }
     } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== botId || m.text.trim().length > 0));
       setError(
         lang === "mr"
           ? "सहाय्यकाशी संपर्क होऊ शकला नाही. कृपया पुन्हा प्रयत्न करा."
@@ -217,43 +650,22 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
           ? "सहायक से संपर्क नहीं हो पाया। कृपया फिर कोशिश करें।"
           : "Could not reach assistant. Please try again."
       );
+      setLiveMode(false);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVoiceMic = () => {
-    const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      setError(t.micUnsupported);
-      return;
+  const toggleLiveMode = () => {
+    if (liveMode) {
+      setLiveMode(false);
+      cancelAllListening();
+      cancelSpeech();
+    } else {
+      setAutoSpeak(true);
+      setLiveMode(true);
+      startListening();
     }
-
-    setError(null);
-    setListening(true);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rec = new (SpeechRec as any)();
-    rec.lang = SPEECH_LANG_MAP[lang];
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onresult = (ev: any) => {
-      const transcript = ev?.results?.[0]?.[0]?.transcript ?? "";
-      setListening(false);
-      if (transcript) {
-        void sendMessage(transcript);
-      }
-    };
-    rec.onerror = () => {
-      setListening(false);
-      setError(t.micFailed);
-    };
-    rec.onend = () => setListening(false);
-    rec.start();
   };
 
   return (
@@ -279,7 +691,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
         </div>
       )}
 
-      {/* Slide-Up Conversational Chat Drawer */}
+      {/* Slide-Up Real-Time Conversational Chat Drawer */}
       {open && (
         <div
           role="dialog"
@@ -311,7 +723,22 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setAutoSpeak((prev) => !prev)}
+                  onClick={toggleLiveMode}
+                  className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                    liveMode
+                      ? "border-[#C65D36] bg-[#FCE8E0] text-[#6D2812] animate-pulse"
+                      : "border-[#556B2F] bg-[#E2EFE9] text-[#1E3F31] hover:bg-[#556B2F] hover:text-white"
+                  }`}
+                >
+                  <Radio className="h-3.5 w-3.5" />
+                  <span>{liveMode ? t.liveActive : t.liveStart}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (autoSpeak) cancelSpeech();
+                    setAutoSpeak((prev) => !prev);
+                  }}
                   title={autoSpeak ? t.autoSpeakOn : t.autoSpeakOff}
                   aria-label={autoSpeak ? t.autoSpeakOn : t.autoSpeakOff}
                   className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
@@ -325,9 +752,9 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                 <button
                   type="button"
                   onClick={() => {
-                    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-                      window.speechSynthesis.cancel();
-                    }
+                    setLiveMode(false);
+                    cancelAllListening();
+                    cancelSpeech();
                     setOpen(false);
                   }}
                   aria-label="Close assistant"
@@ -353,12 +780,22 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                         : "rounded-tl-sm border border-[#C9C4B0] bg-[#F1EDE1] text-[#1F2414]"
                     }`}
                   >
-                    <p>{m.text}</p>
-                    {m.role === "assistant" && (
+                    <p>
+                      {m.text || (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#495238]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#556B2F]" />
+                          ...
+                        </span>
+                      )}
+                    </p>
+                    {m.role === "assistant" && m.text && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <button
                           type="button"
-                          onClick={() => void speakText(m.text)}
+                          onClick={() => {
+                            cancelSpeech();
+                            enqueueSentence(m.text);
+                          }}
                           className="inline-flex items-center gap-1 rounded-full border border-[#C9C4B0] bg-white px-3 py-1 text-xs font-semibold text-[#1F2414] hover:bg-[#EAD9B5]"
                         >
                           <Volume2 className="h-3.5 w-3.5 text-[#556B2F]" />
@@ -388,15 +825,6 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                   </div>
                 </div>
               ))}
-
-              {loading && (
-                <div className="flex justify-start">
-                  <div className="rounded-2xl border border-[#C9C4B0] bg-[#F1EDE1] px-4 py-2.5 text-xs text-[#495238] inline-flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#556B2F]" />
-                    <span>...</span>
-                  </div>
-                </div>
-              )}
 
               {error && (
                 <div className="rounded-xl border border-[#C65D36]/30 bg-[#FCE8E0] px-3.5 py-2 text-xs font-medium text-[#6D2812]">
@@ -429,23 +857,40 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
             >
               <button
                 type="button"
-                onClick={handleVoiceMic}
-                disabled={listening}
-                aria-label={listening ? t.listening : t.fabLabel}
-                className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center transition-all ${
+                disabled={transcribing}
+                onClick={() => {
+                  if (listening) {
+                    if (recordingMode === "recorder") {
+                      stopRecordingAndTranscribe();
+                    } else {
+                      cancelAllListening();
+                    }
+                  } else {
+                    startListening();
+                  }
+                }}
+                title={listening ? t.tapToStop : t.fabLabel}
+                aria-label={transcribing ? t.transcribing : listening ? t.tapToStop : t.fabLabel}
+                className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center transition-all disabled:opacity-60 ${
                   listening
                     ? "bg-[#C65D36] text-white animate-pulse"
                     : "bg-[#556B2F] text-white hover:bg-[#354414]"
                 }`}
               >
-                <Mic className="h-5 w-5" />
+                {transcribing ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : listening ? (
+                  <Square className="h-4 w-4 fill-current" />
+                ) : (
+                  <Mic className="h-5 w-5" />
+                )}
               </button>
 
               <input
                 type="text"
-                value={inputText}
+                value={interimText || inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={listening ? t.listening : t.placeholder}
+                placeholder={transcribing ? t.transcribing : listening ? t.tapToStop : t.placeholder}
                 className="h-11 flex-1 rounded-full border border-[#C9C4B0] bg-[#F1EDE1] px-4 text-sm text-[#1F2414] placeholder:text-[#6E755B] focus:border-[#556B2F] focus:bg-white focus:outline-none"
               />
 

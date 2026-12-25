@@ -1,9 +1,9 @@
 import os
 from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
-from app.engines.whatsapp import build_chat_turn, build_whatsapp_reply
+from app.engines.whatsapp import build_chat_turn, build_whatsapp_reply, stream_chat_turn
 from app.schemas.phase3 import (
     ChatTurnRequest,
     ChatTurnResponse,
@@ -78,6 +78,15 @@ async def simulate_whatsapp(payload: WhatsAppSimulateRequest) -> WhatsAppReplyRe
 @router.post("/chat/turn", response_model=ChatTurnResponse)
 async def chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
     return await build_chat_turn(payload)
+
+
+@router.post("/chat/stream")
+async def chat_stream(payload: ChatTurnRequest) -> StreamingResponse:
+    return StreamingResponse(
+        stream_chat_turn(payload),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/voice/transcribe", response_model=VoiceTranscribeResponse)

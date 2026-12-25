@@ -1,4 +1,6 @@
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
+import json
 import os
 import re
 import httpx
@@ -58,6 +60,24 @@ def _detect_intent(text: str) -> str:
     return "help"
 
 
+def _resolve_reply_lang(message_text: str, declared_lang: LangCode) -> LangCode:
+    """Honor Marathi/Hindi when user inputs regional script or Romanized Marathi/Hindi, even if UI is EN."""
+    has_devanagari = bool(re.search(r"[\u0900-\u097F]", message_text))
+    low = message_text.lower()
+    mr_words = ("आहे", "करा", "किती", "दाखव", "माझे", "पाहिजे", "नोंदव", "खत", "पाऊस", "कांदा", "केळी", "कापूस", "झाले", "ठेवा", "फवारणी", "काय", "kanda", "bhav", "favarni", "shet", "kiti")
+    hi_words = ("है", "करें", "क्या", "कितना", "दिखाओ", "मेरा", "चाहिए", "लिखो", "खाद", "बारिश", "प्याज", "केला", "कपास", "pyaj", "kitna", "kaise", "fasal", "batao")
+    if has_devanagari:
+        if declared_lang in ("mr", "hi"):
+            return declared_lang
+        return "mr" if any(w in low for w in mr_words) else "hi"
+    if declared_lang == "en":
+        if any(w in low.split() for w in ("kanda", "bhav", "favarni", "shet", "kiti")):
+            return "mr"
+        if any(w in low.split() for w in ("pyaj", "kitna", "kaise", "fasal", "batao", "khad")):
+            return "hi"
+    return declared_lang
+
+
 async def build_whatsapp_reply(
     from_number: str,
     district: DistrictId,
@@ -68,6 +88,7 @@ async def build_whatsapp_reply(
     longitude: float | None = None,
 ) -> WhatsAppReplyResponse:
     now_iso = datetime.now(timezone.utc).isoformat()
+    lang = _resolve_reply_lang(message_text, lang)
     districts_cfg = load_districts()
     district_cfg = districts_cfg[district]
     crop_cfg = load_crop(crop_id)
@@ -223,20 +244,21 @@ async def build_whatsapp_reply(
     elif intent == "fertilizer":
         stage = crop_cfg["stages"][0]
         fert = stage["fertilizer_per_acre"]
+        note_loc = fert.get("note_i18n", {}).get(lang, fert["note"])
         if lang == "mr":
             reply = (
                 f"[{crop_name} · {stage['names']['mr']}] प्रति एकर शिफारस: "
-                f"N {fert['nitrogen_kg']} kg, P {fert['phosphorus_kg']} kg, K {fert['potassium_kg']} kg. ({fert['note']})"
+                f"N {fert['nitrogen_kg']} किलो, P {fert['phosphorus_kg']} किलो, K {fert['potassium_kg']} किलो. ({note_loc})"
             )
         elif lang == "hi":
             reply = (
                 f"[{crop_name} · {stage['names']['hi']}] प्रति एकड़ अनुशंसा: "
-                f"N {fert['nitrogen_kg']} kg, P {fert['phosphorus_kg']} kg, K {fert['potassium_kg']} kg. ({fert['note']})"
+                f"N {fert['nitrogen_kg']} किलो, P {fert['phosphorus_kg']} किलो, K {fert['potassium_kg']} किलो. ({note_loc})"
             )
         else:
             reply = (
                 f"[{crop_name} · {stage['names']['en']}] Per-acre dose: "
-                f"N {fert['nitrogen_kg']} kg, P {fert['phosphorus_kg']} kg, K {fert['potassium_kg']} kg. ({fert['note']})"
+                f"N {fert['nitrogen_kg']} kg, P {fert['phosphorus_kg']} kg, K {fert['potassium_kg']} kg. ({note_loc})"
             )
         source = crop_cfg["source_reference"]
 
@@ -310,10 +332,42 @@ def _quick_replies(lang: LangCode, intent: str) -> list[str]:
     return ["Best mandi price?", "Is spraying safe?", "Open disease scanner"]
 
 
-async def build_chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
+_ADVISORY_INTENTS = ("mandi", "disease", "fertilizer", "weather", "help")
+
+
+def _build_gemini_prompt(
+    payload: ChatTurnRequest,
+    effective_lang: LangCode,
+    crop_name_en: str,
+    kvk_contact: str,
+    verified_data: str = "",
+) -> str:
+    lang_label = {"mr": "Marathi", "hi": "Hindi", "en": "English"}[effective_lang]
+    script_rule = {
+        "mr": "ONLY in natural Marathi using Devanagari script (मराठी)",
+        "hi": "ONLY in natural Hindi using Devanagari script (हिंदी)",
+        "en": "ONLY in clear, simple English",
+    }[effective_lang]
+    history_str = "\n".join(f"{h.role}: {h.text}" for h in payload.history[-4:])
+    verified_block = f"VERIFIED FARM DATA: {verified_data}\n" if verified_data else ""
+    return (
+        f"You are Smart Shetkari, a warm, practical farming assistant.\n"
+        f"CRITICAL LANGUAGE RULE: Respond {script_rule}. Even if context fields below are in English, "
+        f"NEVER reply in English when {lang_label} is requested, and NEVER use markdown **bold** asterisks.\n"
+        f"Farmer context: district={payload.district}, crop={crop_name_en}, area={payload.area_acres} acres, KVK={kvk_contact}.\n"
+        f"{verified_block}"
+        f"Recent chat:\n{history_str}\n"
+        f"Farmer asks: {payload.message_text.strip()}\n"
+        f"Rewrite and expand the VERIFIED FARM DATA into a warm, natural spoken {lang_label} answer (2-3 sentences). "
+        f"Preserve all exact prices, NPK numbers, thresholds, and KVK numbers from VERIFIED FARM DATA. "
+        f"Never invent chemical spray dosages; advise checking KVK for chemical doses."
+    )
+
+
+async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> ChatTurnResponse:
     now_iso = datetime.now(timezone.utc).isoformat()
-    lang = payload.lang
     msg = payload.message_text.strip()
+    lang = _resolve_reply_lang(msg, payload.lang)
     low = msg.lower()
 
     districts_cfg = load_districts()
@@ -489,19 +543,16 @@ async def build_chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
             action_params["quantity_qtl"] = target_qtl
 
     reply_text = base_reply.reply_text
-    # If question fell through to generic help and GEMINI_API_KEY is configured, answer conversationally grounded in farm context
+    # Grounded Gemini rewrite/expansion for advisory intents when GEMINI_API_KEY is configured
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if base_reply.intent == "help" and gemini_key:
+    if not skip_llm and base_reply.intent in _ADVISORY_INTENTS and gemini_key:
         try:
-            lang_label = {"mr": "Marathi", "hi": "Hindi", "en": "English"}[lang]
-            history_str = "\n".join(f"{h.role}: {h.text}" for h in payload.history[-4:])
-            prompt = (
-                f"You are Smart Shetkari, a warm, practical farming assistant speaking in natural {lang_label}.\n"
-                f"Farmer context: district={payload.district}, crop={crop_cfg['names']['en']}, area={payload.area_acres} acres, KVK={kvk_line}.\n"
-                f"Recent chat:\n{history_str}\n"
-                f"Farmer asks: {msg}\n"
-                "Give a concise, helpful 2-3 sentence answer in natural spoken "
-                f"{lang_label}. Never invent chemical spray dosages; advise checking KVK for chemical doses."
+            prompt = _build_gemini_prompt(
+                payload,
+                lang,
+                crop_cfg["names"]["en"],
+                kvk_line,
+                verified_data=base_reply.reply_text,
             )
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
             async with httpx.AsyncClient(timeout=8.0) as client:
@@ -512,6 +563,7 @@ async def build_chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
                     .get("content", {})
                     .get("parts", [{}])[0]
                     .get("text", "")
+                    .replace("**", "")
                     .strip()
                 )
                 if cand:
@@ -528,4 +580,65 @@ async def build_chat_turn(payload: ChatTurnRequest) -> ChatTurnResponse:
         kvk_contact=base_reply.kvk_contact,
         source=base_reply.source,
         trust=base_reply.trust,
+    )
+
+
+def _sse_event(event: str, data: dict[str, object]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+async def stream_chat_turn(payload: ChatTurnRequest) -> AsyncIterator[str]:
+    """Stream real-time chat actions, text deltas, and completion metadata via SSE."""
+    effective_lang = _resolve_reply_lang(payload.message_text.strip(), payload.lang)
+    base = await build_chat_turn(payload, skip_llm=True)
+    yield _sse_event("action", {"action": base.action, "action_params": base.action_params})
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    streamed_any = False
+    if base.intent in _ADVISORY_INTENTS and gemini_key:
+        try:
+            crop_cfg = load_crop(payload.crop_id)
+            prompt = _build_gemini_prompt(
+                payload,
+                effective_lang,
+                crop_cfg["names"]["en"],
+                base.kvk_contact,
+                verified_data=base.reply_text,
+            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key={gemini_key}"
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                async with client.stream("POST", url, json={"contents": [{"parts": [{"text": prompt}]}]}) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw_json = line[5:].strip()
+                        if not raw_json or raw_json == "[DONE]":
+                            continue
+                        chunk_obj = json.loads(raw_json)
+                        text_piece = (
+                            chunk_obj.get("candidates", [{}])[0]
+                            .get("content", {})
+                            .get("parts", [{}])[0]
+                            .get("text", "")
+                            .replace("**", "")
+                        )
+                        if text_piece:
+                            streamed_any = True
+                            yield _sse_event("delta", {"text": text_piece})
+        except Exception:
+            streamed_any = False
+
+    if not streamed_any:
+        yield _sse_event("delta", {"text": base.reply_text})
+
+    yield _sse_event(
+        "done",
+        {
+            "intent": base.intent,
+            "quick_replies": base.quick_replies,
+            "kvk_contact": base.kvk_contact,
+            "source": base.source,
+            "trust": base.trust.model_dump(),
+        },
     )

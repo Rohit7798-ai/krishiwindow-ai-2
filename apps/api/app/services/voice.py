@@ -1,5 +1,7 @@
+import base64
 from datetime import datetime, timezone
 import os
+import edge_tts
 import httpx
 
 from app.schemas.farm import TrustMetadata
@@ -10,6 +12,11 @@ from app.schemas.phase3 import (
 )
 
 BHASHINI_ASR_URL = os.getenv("BHASHINI_ASR_URL", "https://dhruva-api.bhashini.gov.in/services/inference/pipeline")
+EDGE_TTS_VOICES: dict[LangCode, str] = {
+    "mr": "mr-IN-AarohiNeural",
+    "hi": "hi-IN-SwaraNeural",
+    "en": "en-IN-NeerjaNeural",
+}
 
 
 async def transcribe_voice(audio_base64: str, mime_type: str, lang: LangCode) -> VoiceTranscribeResponse:
@@ -116,6 +123,31 @@ async def transcribe_voice(audio_base64: str, mime_type: str, lang: LangCode) ->
 
 async def synthesize_voice(text: str, lang: LangCode) -> VoiceSynthesizeResponse:
     now_iso = datetime.now(timezone.utc).isoformat()
+    voice = EDGE_TTS_VOICES.get(lang, "mr-IN-AarohiNeural")
+
+    try:
+        communicate = edge_tts.Communicate(text, voice)
+        audio_chunks = bytearray()
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio" and chunk.get("data"):
+                audio_chunks.extend(chunk["data"])
+        if audio_chunks:
+            return VoiceSynthesizeResponse(
+                lang=lang,
+                provider="edge_tts",
+                audio_base64=base64.b64encode(bytes(audio_chunks)).decode("ascii"),
+                mime_type="audio/mpeg",
+                fallback_text=text,
+                trust=TrustMetadata(
+                    data_used=[f"text_chars={len(text)}", f"lang={lang}", f"voice={voice}"],
+                    source=f"Microsoft Edge Neural TTS ({voice})",
+                    freshness=now_iso,
+                    confidence="high",
+                ),
+            )
+    except Exception:
+        pass
+
     bhashini_key = os.getenv("BHASHINI_API_KEY")
 
     if bhashini_key:

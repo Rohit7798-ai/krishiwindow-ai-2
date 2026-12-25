@@ -28,7 +28,7 @@ class VoiceSynthesizeRequest(BaseModel):
 
 class VoiceSynthesizeResponse(BaseModel):
     lang: LangCode
-    provider: Literal["bhashini", "browser_tts_fallback"]
+    provider: Literal["edge_tts", "bhashini", "browser_tts_fallback"]
     audio_base64: Optional[str] = None
     mime_type: Optional[str] = None
     fallback_text: str
