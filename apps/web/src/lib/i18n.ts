@@ -94,14 +94,18 @@ export function localizeTalukaName(talukaId: string, lang: Lang): string {
 }
 
 const INPUT_PRODUCT_MAP: Record<string, { mr: string; hi: string }> = {
-  "NPK 10:26:26 Complex (50 kg)": { mr: "NPK 10:26:26 संयुक्त खत (५० किलो)", hi: "NPK 10:26:26 कॉम्प्लेक्स (50 किलो)" },
-  "NPK 19:19:19 Water-Soluble (1 kg)": { mr: "NPK 19:19:19 विद्राव्य खत (१ किलो)", hi: "NPK 19:19:19 घुलनशील (1 किलो)" },
-  "Potassium Nitrate 13:0:45 (1 kg)": { mr: "पोटॅशियम नायट्रेट 13:0:45 (१ किलो)", hi: "पोटेशियम नाइट्रेट 13:0:45 (1 किलो)" },
-  "Sulphate of Potash 0:0:50 (1 kg)": { mr: "सल्फेट ऑफ पोटॅश 0:0:50 (१ किलो)", hi: "सल्फेट ऑफ पोटाश 0:0:50 (1 किलो)" },
-  "Urea (Neem Coated, 45 kg)": { mr: "नीम कोटेड युरिया (४५ किलो)", hi: "नीम कोटेड यूरिया (45 किलो)" },
-  "DAP 18:46:0 (50 kg)": { mr: "डी.ए.पी. 18:46:0 (५० किलो)", hi: "डी.ए.पी. 18:46:0 (50 किलो)" },
-  "MOP 0:0:60 Potash (50 kg)": { mr: "एम.ओ.पी. पोटॅश 0:0:60 (५० किलो)", hi: "एम.ओ.पी. पोटाश 0:0:60 (50 किलो)" },
-  "Trichoderma viride Bio-Fungicide (1 kg)": { mr: "ट्रायकोडर्मा जैविक बुरशीनाशक (१ किलो)", hi: "ट्राइकोडर्मा जैव-फफूंदनाशी (1 किलो)" },
+  "19:19:19 Water-Soluble NPK (25 kg)": { mr: "19:19:19 पाण्यात विरघळणारे NPK (२५ किलो)", hi: "19:19:19 पानी में घुलनशील NPK (25 किग्रा)" },
+  "12:61:00 Mono Ammonium Phosphate WS (25 kg)": { mr: "12:61:00 मोनो अमोनियम फॉस्फेट WS (२५ किलो)", hi: "12:61:00 मोनो अमोनियम फॉस्फेट WS (25 किग्रा)" },
+  "NPK 12:32:16 Complex (50 kg)": { mr: "NPK 12:32:16 संयुक्त खत (५० किलो)", hi: "NPK 12:32:16 कॉम्प्लेक्स (50 किग्रा)" },
+  "Chelated Micronutrient Mix (Zn+Fe+B, 1 kg)": { mr: "चिलेटेड सूक्ष्म अन्नद्रव्य मिश्रण (Zn+Fe+B, १ किलो)", hi: "चिलेटेड सूक्ष्म पोषक मिश्रण (Zn+Fe+B, 1 किग्रा)" },
+  "NPK 10:26:26 Complex (50 kg)": { mr: "NPK 10:26:26 संयुक्त खत (५० किलो)", hi: "NPK 10:26:26 कॉम्प्लेक्स (50 किग्रा)" },
+  "NPK 19:19:19 Water-Soluble (1 kg)": { mr: "NPK 19:19:19 विद्राव्य खत (१ किलो)", hi: "NPK 19:19:19 घुलनशील (1 किग्रा)" },
+  "Potassium Nitrate 13:0:45 (1 kg)": { mr: "पोटॅशियम नायट्रेट 13:0:45 (१ किलो)", hi: "पोटेशियम नाइट्रेट 13:0:45 (1 किग्रा)" },
+  "Sulphate of Potash 0:0:50 (1 kg)": { mr: "सल्फेट ऑफ पोटॅश 0:0:50 (१ किलो)", hi: "सल्फेट ऑफ पोटाश 0:0:50 (1 किग्रा)" },
+  "Urea (Neem Coated, 45 kg)": { mr: "नीम कोटेड युरिया (४५ किलो)", hi: "नीम कोटेड यूरिया (45 किग्रा)" },
+  "DAP 18:46:0 (50 kg)": { mr: "डी.ए.पी. 18:46:0 (५० किलो)", hi: "डी.ए.पी. 18:46:0 (50 किग्रा)" },
+  "MOP 0:0:60 Potash (50 kg)": { mr: "एम.ओ.पी. पोटॅश 0:0:60 (५० किलो)", hi: "एम.ओ.पी. पोटाश 0:0:60 (50 किग्रा)" },
+  "Trichoderma viride Bio-Fungicide (1 kg)": { mr: "ट्रायकोडर्मा जैविक बुरशीनाशक (१ किलो)", hi: "ट्राइकोडर्मा जैव-फफूंदनाशी (1 किग्रा)" },
   "Chelated Zinc EDTA 12% (500 g)": { mr: "चिलेटेड झिंक EDTA 12% (५०० ग्रॅम)", hi: "चिलेटेड जिंक EDTA 12% (500 ग्राम)" },
   "Neem Oil 1500 ppm (1 L)": { mr: "निंबोळी अर्क / नीम तेल 1500 ppm (१ लिटर)", hi: "नीम तेल 1500 ppm (1 लीटर)" },
   "Azadirachtin 1500 ppm Neem Oil (1 L)": { mr: "निंबोळी अर्क 1500 ppm (१ लिटर)", hi: "नीम तेल 1500 ppm (1 लीटर)" },
@@ -128,16 +132,25 @@ export function localizeMandiRationale(data: MandiAdvisorResponse, lang: Lang): 
   if (lang === "en") return data.sell_or_store.rationale;
   const best = data.best_mandi;
   const sos = data.sell_or_store;
+  const rec = sos.recommendation.toUpperCase();
   const peakM = localizeMonth(sos.peak_month_label, lang);
   const net = best.net_price_per_qtl_inr.toLocaleString("en-IN");
   const transport = best.transport_cost_per_qtl_inr.toLocaleString("en-IN");
+  const currAvg = sos.current_month_avg_inr.toLocaleString("en-IN");
   const nextAvg = sos.next_month_avg_inr.toLocaleString("en-IN");
+  const peakAvg = sos.peak_month_avg_inr.toLocaleString("en-IN");
   const pct = `${sos.expected_price_change_pct >= 0 ? "+" : ""}${sos.expected_price_change_pct}%`;
 
-  if (sos.recommendation.toUpperCase() === "STORE") {
+  if (rec === "HOLD" || rec === "STORE") {
     return lang === "mr"
-      ? `${best.name} येथे आजचा निव्वळ भाव ₹${net}/क्विंटल (वाहतूक खर्च ₹${transport}/क्विंटल वजा करून) आहे. पुढील महिन्याची हंगामी सरासरी ₹${nextAvg}/क्विंटल (${pct}) असून कमाल भाव ${peakM} मध्ये अपेक्षित असल्याने शक्य असल्यास साठवणूक फायदेशीर ठरू शकते.`
-      : `${best.name} में आज का शुद्ध भाव ₹${net}/क्विंटल (₹${transport}/क्विंटल परिवहन घटाकर) है। अगले महीने का मौसमी औसत ₹${nextAvg}/क्विंटल (${pct}) है और शिखर भाव ${peakM} में संभावित है, इसलिए संभव हो तो भंडारण लाभदायक हो सकता है।`;
+      ? `मागील हंगामी सरासरीनुसार पुढील महिन्यात भाव ${pct} ने वाढू शकतात (₹${currAvg} → ₹${nextAvg}/क्विंटल) आणि कमाल भाव ${peakM} मध्ये ₹${peakAvg}/क्विंटल पर्यंत अपेक्षित आहे. शक्य असल्यास कोरड्या व हवेशीर जागी साठवणूक करा.`
+      : `पिछले मौसमी औसत के अनुसार अगले महीने भाव ${pct} बढ़ सकते हैं (₹${currAvg} → ₹${nextAvg}/क्विंटल) और शिखर भाव ${peakM} में ₹${peakAvg}/क्विंटल संभावित है। संभव हो तो सूखे व हवादार स्थान पर भंडारण करें।`;
+  }
+
+  if (rec === "PARTIAL_SELL") {
+    return lang === "mr"
+      ? `पुढील महिन्यात ${peakM} च्या कमाल भावाकडे (₹${peakAvg}/क्विंटल) ${pct} मध्यम वाढ अपेक्षित आहे. तातडीच्या खर्चासाठी ५०% माल ${best.name} येथे (निव्वळ ₹${net}/क्विंटल) विक्री करून उर्वरित टप्प्याटप्प्याने विका.`
+      : `अगले महीने ${peakM} के शिखर भाव (₹${peakAvg}/क्विंटल) की ओर ${pct} मध्यम बढ़त संभावित है। नकदी जरूरत के लिए 50% उपज ${best.name} में (शुद्ध ₹${net}/क्विंटल) बेचें और बाकी चरणों में बेचें।`;
   }
 
   return lang === "mr"

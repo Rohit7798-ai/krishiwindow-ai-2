@@ -35,25 +35,6 @@ class VoiceSynthesizeResponse(BaseModel):
     trust: TrustMetadata
 
 
-class WhatsAppSimulateRequest(BaseModel):
-    from_number: str = "+919876543210"
-    district: DistrictId = "nashik"
-    crop_id: CropId = "onion"
-    lang: LangCode = "mr"
-    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
-    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
-    message_text: str = Field(min_length=1, max_length=1000)
-
-
-class WhatsAppReplyResponse(BaseModel):
-    to_number: str
-    intent: Literal["weather", "mandi", "disease", "fertilizer", "help"]
-    reply_text: str
-    source: str
-    kvk_contact: str
-    trust: TrustMetadata
-
-
 class ChatHistoryItem(BaseModel):
     role: Literal["user", "assistant"]
     text: str

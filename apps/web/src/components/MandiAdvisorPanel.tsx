@@ -155,7 +155,13 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
           if (cached) {
             setData(cached);
           } else {
-            setError(err instanceof Error ? err.message : "Could not load mandi advisor.");
+            const fallbackErr =
+              lang === "mr"
+                ? "बाजारभाव सल्ला लोड होऊ शकला नाही."
+                : lang === "hi"
+                ? "मंडी सलाह लोड नहीं हो सकी।"
+                : "Could not load mandi advisor.";
+            setError(err instanceof Error && err.message && err.message !== "Failed to fetch" ? err.message : fallbackErr);
           }
         }
       } finally {
@@ -164,9 +170,14 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
         }
       }
     };
-    fetchAdvisor();
-    return () => controller.abort();
-  }, [selectedCrop, selectedDistrict, farm.location.district, farm.location.latitude, farm.location.longitude, parsedQty]);
+    const timer = window.setTimeout(() => {
+      void fetchAdvisor();
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [selectedCrop, selectedDistrict, farm.location.district, farm.location.latitude, farm.location.longitude, parsedQty, lang]);
 
   const adviceBadgeStyle = (rec: string) => {
     if (rec === "SELL") return "bg-[#E2EFE9] text-[#1E3F31]";
@@ -177,7 +188,7 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
   const handleListen = () => {
     if (!data || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    const summary = `${data.sell_or_store.recommendation.replace("_", " ")}. ${data.sell_or_store.rationale}`;
+    const summary = `${localizeMandiAction(data.sell_or_store.recommendation, lang)}. ${localizeMandiRationale(data, lang)}`;
     const utter = new SpeechSynthesisUtterance(summary);
     utter.lang = SPEECH_LANG_MAP[lang];
     setSpeaking(true);
@@ -320,7 +331,11 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
                   type="button"
                   onClick={() => {
                     setTrustOpen(true);
-                    trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    window.requestAnimationFrame(() => {
+                      window.setTimeout(() => {
+                        trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 60);
+                    });
                   }}
                   className="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border border-white/30 text-white text-sm font-semibold hover:bg-white/10 active:scale-95 transition-transform"
                 >
@@ -340,7 +355,7 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
                     </span>
                     {data.firecrawl_live && (
                       <span className="rounded-full bg-[#E2EFE9] text-[#1E3F31] px-2.5 py-0.5 text-[11px] font-semibold">
-                        {lang === "mr" ? "थेट बाजारभाव" : lang === "hi" ? "लाइव मंडी भाव" : "Live Firecrawl"}
+                        {lang === "mr" ? "थेट बाजारभाव" : lang === "hi" ? "लाइव मंडी भाव" : "Live Market Price"}
                       </span>
                     )}
                   </div>
@@ -439,7 +454,7 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
                   {t.peak}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#556B2F]" />
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#929B55]" />
                   {t.currentAvg}
                 </span>
               </div>
@@ -467,7 +482,7 @@ export function MandiAdvisorPanel({ lang, farm, filterOverride }: Props) {
                         <div
                           style={{ height: `${heightPct}%` }}
                           className={`w-full rounded-t-md transition-all ${
-                            isPeak ? "bg-[#556B2F]" : isCurrent ? "bg-[#556B2F]" : "bg-[#DAD4BE]"
+                            isPeak ? "bg-[#556B2F]" : isCurrent ? "bg-[#929B55]" : "bg-[#DAD4BE]"
                           }`}
                         />
                       </div>

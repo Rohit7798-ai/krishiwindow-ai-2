@@ -143,6 +143,14 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
   const [confirmedFollowUps, setConfirmedFollowUps] = useState<Record<number, boolean>>({});
   const [shareDone, setShareDone] = useState(false);
   const trustRef = useRef<HTMLDivElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  const showError = (msg: string) => {
+    setError(msg);
+    window.requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
 
   const symptomOptions = useMemo(() => {
     const unique = new Set<string>();
@@ -167,14 +175,20 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
       setPreviewUrl(compressed.previewUrl);
       setImageBase64(compressed.base64);
     } catch {
-      setError("Could not process image. Please try another photo.");
+      showError(
+        lang === "mr"
+          ? "फोटो प्रक्रिया करता आली नाही. कृपया दुसरा फोटो निवडा."
+          : lang === "hi"
+          ? "फोटो प्रोसेस नहीं हो सका। कृपया दूसरी फोटो चुनें।"
+          : "Could not process image. Please try another photo."
+      );
     }
   };
 
   const runScan = async (extraNotes?: string) => {
     const combinedNotes = [symptomsText.trim(), extraNotes?.trim()].filter(Boolean).join(" ");
     if (!imageBase64 && selectedSymptoms.length === 0 && !combinedNotes) {
-      setError(t.emptyError);
+      showError(t.emptyError);
       return;
     }
 
@@ -188,6 +202,7 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
         body: JSON.stringify({
           crop_id: farm.crop_id,
           district: farm.location.district,
+          lang,
           symptoms_text: combinedNotes || null,
           selected_symptoms: selectedSymptoms,
           image_base64: imageBase64,
@@ -197,7 +212,13 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
       const data: DiseaseScanResponse = await res.json();
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to run disease scan.");
+      const fallbackErr =
+        lang === "mr"
+          ? "रोग तपासणी करता आली नाही."
+          : lang === "hi"
+          ? "रोग स्कैन नहीं हो सका।"
+          : "Unable to run disease scan.";
+      showError(err instanceof Error && err.message && err.message !== "Failed to fetch" ? err.message : fallbackErr);
     } finally {
       setLoading(false);
     }
@@ -373,8 +394,13 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
           </div>
 
           {error && (
-            <div className="rounded-xl border border-[#C65D36]/30 bg-[#FCE8E0] px-3.5 py-2.5 text-xs font-medium text-[#6D2812]">
-              {error}
+            <div
+              ref={errorRef}
+              role="alert"
+              className="rounded-xl border border-[#C65D36]/40 bg-[#FCE8E0] px-3.5 py-2.5 text-xs font-semibold text-[#6D2812] flex items-center gap-2"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#C65D36]" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -511,7 +537,9 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
                     type="button"
                     onClick={() =>
                       speakDiagnosis(
-                        `${topCandidate.names[lang] ?? topCandidate.names.en}. ${topCandidate.treatment_steps.join(". ")}`
+                        `${topCandidate.names[lang] ?? topCandidate.names.en}. ${topCandidate.treatment_steps
+                          .map((step) => localizeDiseaseText(step, lang))
+                          .join(". ")}`
                       )
                     }
                     className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full text-sm font-semibold transition-colors ${
@@ -551,7 +579,11 @@ export function DiseaseScannerPanel({ lang, farm }: Props) {
                     type="button"
                     onClick={() => {
                       setTrustOpen(true);
-                      trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      window.requestAnimationFrame(() => {
+                        window.setTimeout(() => {
+                          trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }, 60);
+                      });
                     }}
                     className={`inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border text-sm font-semibold transition-colors ${
                       topCandidate.confidence_level === "low"

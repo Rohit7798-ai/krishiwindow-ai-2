@@ -30,7 +30,7 @@ import { InputPricesPanel } from "./InputPricesPanel";
 import { MandiAdvisorPanel } from "./MandiAdvisorPanel";
 import { SchemesPanel } from "./SchemesPanel";
 import { SpeakChatDrawer } from "./SpeakChatDrawer";
-import { TrustPanel } from "./TrustPanel";
+import { humanizeTrustSource, TrustPanel } from "./TrustPanel";
 
 type PrimaryTab = "overview" | "disease" | "mandi" | "more";
 type MoreSubTab = "inputs" | "diary" | "schemes";
@@ -60,31 +60,15 @@ const LABELS: Record<Lang, Record<string, string>> = {
     todaysChecklist: "Today's checklist",
     tasks: "tasks",
     verified: "Verified",
-    stageGuide: "Stage guide",
-    quickTools: "Quick tools",
-    moreTools: "Records & Schemes",
-    speak: "Speak",
-    cropStageTitle: "Crop Stage & Actions",
+    markDone: "Mark task done",
+    completedTask: "Completed task",
     dayPrefix: "DAS",
     weatherTitle: "Weather & Risk Alerts",
     sprayOk: "Spray Window OK",
     avoidSpray: "Avoid Spraying",
-    currentTemp: "Current",
-    rain72h: "Rain (72h)",
-    maxWind: "Max Wind",
     noWeatherRisks: "No stage-specific weather risks triggered for the next 72 hours.",
     npkTitle: "Stage-Based NPK",
-    stageDose: "Stage Dose",
-    nitrogen: "Nitrogen (N)",
-    phosphorus: "Phosphorus (P)",
-    potassium: "Potassium (K)",
-    compareInputs: "Compare Input Prices",
     nearbyMandis: "Nearby Mandis",
-    bestMandiLink: "Best-Mandi & Sell/Store",
-    diseaseRefTitle: "Verified Disease & Pest Reference",
-    openScanner: "Open Scanner",
-    symptoms: "Symptoms:",
-    source: "Source:",
     acres: "Acres",
     perAcre: "kg/acre",
     transportPrefix: "Transport ~",
@@ -104,31 +88,15 @@ const LABELS: Record<Lang, Record<string, string>> = {
     todaysChecklist: "आजची कामे",
     tasks: "कामे",
     verified: "प्रमाणित",
-    stageGuide: "अवस्था मार्गदर्शक",
-    quickTools: "त्वरित साधने",
-    moreTools: "नोंदी व योजना",
-    speak: "बोला",
-    cropStageTitle: "पीक अवस्था व कामे",
+    markDone: "काम पूर्ण करा",
+    completedTask: "काम पूर्ण",
     dayPrefix: "दिवस",
     weatherTitle: "हवामान व धोका इशारे",
     sprayOk: "फवारणीस योग्य",
     avoidSpray: "फवारणी टाळा",
-    currentTemp: "सध्याचे तापमान",
-    rain72h: "पाऊस (७२ तास)",
-    maxWind: "कमाल वारा",
     noWeatherRisks: "पुढील ७२ तासांत पिकाच्या अवस्थेनुसार कोणताही हवामान धोका नाही.",
     npkTitle: "अवस्थेनुसार NPK खत",
-    stageDose: "अवस्था मात्रा",
-    nitrogen: "नत्र (N)",
-    phosphorus: "स्फुरद (P)",
-    potassium: "पालाश (K)",
-    compareInputs: "निविष्ठा भाव पहा",
     nearbyMandis: "जवळच्या बाजार समित्या",
-    bestMandiLink: "सर्वोत्तम मंडी व विक्री",
-    diseaseRefTitle: "प्रमाणित रोग व कीड संदर्भ",
-    openScanner: "स्कॅनर उघडा",
-    symptoms: "लक्षणे:",
-    source: "स्रोत:",
     acres: "एकर",
     perAcre: "किग्रॅ/एकर",
     transportPrefix: "वाहतूक ~",
@@ -148,31 +116,15 @@ const LABELS: Record<Lang, Record<string, string>> = {
     todaysChecklist: "आज की कार्य सूची",
     tasks: "कार्य",
     verified: "प्रमाणित",
-    stageGuide: "अवस्था गाइड",
-    quickTools: "त्वरित उपकरण",
-    moreTools: "डायरी व योजनाएं",
-    speak: "बोलें",
-    cropStageTitle: "फसल अवस्था व कार्य",
+    markDone: "कार्य पूरा करें",
+    completedTask: "कार्य पूर्ण",
     dayPrefix: "दिन",
     weatherTitle: "मौसम व जोखिम अलर्ट",
     sprayOk: "छिड़काव के लिए ठीक",
     avoidSpray: "छिड़काव टालें",
-    currentTemp: "वर्तमान",
-    rain72h: "बारिश (72 घंटे)",
-    maxWind: "अधिकतम हवा",
     noWeatherRisks: "अगले 72 घंटों में फसल अवस्था के अनुसार कोई मौसम जोखिम नहीं है।",
     npkTitle: "अवस्था अनुसार NPK खाद",
-    stageDose: "अवस्था खुराक",
-    nitrogen: "नाइट्रोजन (N)",
-    phosphorus: "फॉस्फोरस (P)",
-    potassium: "पोटाश (K)",
-    compareInputs: "इनपुट भाव देखें",
     nearbyMandis: "नज़दीकी मंडियां",
-    bestMandiLink: "सर्वश्रेष्ठ मंडी व सलाह",
-    diseaseRefTitle: "प्रमाणित रोग व कीट संदर्भ",
-    openScanner: "स्कैनर खोलें",
-    symptoms: "लक्षण:",
-    source: "स्रोत:",
     acres: "एकड़",
     perAcre: "किग्रा/एकड़",
     transportPrefix: "परिवहन ~",
@@ -182,6 +134,23 @@ const LABELS: Record<Lang, Record<string, string>> = {
     confidenceLow: "कम विश्वास",
   },
 };
+
+const VALID_DIARY_CATEGORIES = new Set([
+  "seed",
+  "fertilizer",
+  "pesticide",
+  "labor",
+  "irrigation",
+  "harvest",
+]);
+
+function normalizePlaceName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/गांव/g, "गाव")
+    .replace(/[()\s.,-]+/g, " ")
+    .trim();
+}
 
 const TTS_LOCALE: Record<Lang, string> = {
   mr: "mr-IN",
@@ -231,23 +200,34 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
       });
       setActiveTab("mandi");
     } else if (action === "toggle_task") {
-      const idx = typeof params.task_index === "number" ? params.task_index : 0;
+      const rawIdx = Number(params.task_index);
+      const idx = Number.isInteger(rawIdx) && rawIdx >= 0 ? rawIdx : 0;
       setCheckedTasks((prev) => ({ ...prev, [idx]: true }));
       setActiveTab("overview");
     } else if (action === "add_diary_entry") {
       const storageKey = `kw2_diary_${data.crop_id}_${data.location.district}`;
+      const rawCategory = String(params.category ?? "").toLowerCase().trim();
+      const revenueInr = Math.max(0, Number(params.revenue_inr ?? 0) || 0);
+      const safeCategory = VALID_DIARY_CATEGORIES.has(rawCategory)
+        ? rawCategory
+        : rawCategory === "harvest_sale" || rawCategory === "sale" || revenueInr > 0
+        ? "harvest"
+        : "labor";
+      const voiceNote =
+        lang === "mr" ? "आवाजाने नोंदवले" : lang === "hi" ? "आवाज़ से दर्ज" : "Added by voice";
       try {
         const raw = localStorage.getItem(storageKey);
         const existing = raw ? JSON.parse(raw) : [];
         const newEntry = {
           log_date: new Date().toISOString().slice(0, 10),
-          category: String(params.category ?? "other"),
-          item_name: String(params.item_name ?? "Voice entry"),
-          cost_inr: Number(params.cost_inr ?? 0),
-          revenue_inr: Number(params.revenue_inr ?? 0),
-          notes: "Added by voice",
+          category: safeCategory,
+          item_name: String(params.item_name ?? (lang === "mr" ? "आवाज नोंद" : lang === "hi" ? "वॉइस प्रविष्टि" : "Voice entry")),
+          cost_inr: Math.max(0, Number(params.cost_inr ?? 0) || 0),
+          revenue_inr: revenueInr,
+          notes: voiceNote,
         };
         localStorage.setItem(storageKey, JSON.stringify([newEntry, ...(Array.isArray(existing) ? existing : [])]));
+        window.dispatchEvent(new Event("kw2_diary_updated"));
       } catch {
         // ignore storage errors
       }
@@ -352,10 +332,20 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
 
   const scrollToTrust = () => {
     setHeroTrustOpen(true);
-    trustSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const el = document.getElementById("overview-trust-panel") ?? trustSectionRef.current;
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    });
   };
 
   const completedCount = localizedActions.filter((_, idx) => checkedTasks[idx]).length;
+  const normalizedVillage = location.village_name ? normalizePlaceName(location.village_name) : "";
+  const isDuplicateVillage =
+    !normalizedVillage ||
+    Object.values(location.taluka_names).some((name) => normalizePlaceName(name).includes(normalizedVillage)) ||
+    Object.values(location.district_names).some((name) => normalizePlaceName(name) === normalizedVillage);
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 pb-24 sm:pb-8">
@@ -369,10 +359,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
             <Sprout className="h-4 w-4 text-[#556B2F] shrink-0" />
             <span>
               {data.crop_names[lang]} · {location.taluka_names[lang]}
-              {location.village_name &&
-              !location.taluka_names[lang].toLowerCase().includes(location.village_name.toLowerCase())
-                ? ` (${location.village_name})`
-                : ""}{" "}
+              {location.village_name && !isDuplicateVillage ? ` (${location.village_name})` : ""}{" "}
               · <span className="font-mono tabular-nums">{area.acres.toFixed(1)} {t.acres}</span>
             </span>
           </span>
@@ -581,12 +568,14 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
             <div className="rounded-2xl bg-white border border-[#C9C4B0] divide-y divide-[#C9C4B0]">
               {localizedActions.map((act, idx) => {
                 const done = !!checkedTasks[idx];
+                const taskLabel = act?.trim() || `${t.tasks} #${idx + 1}`;
                 return (
                   <div key={idx} className="p-3.5 sm:p-4 flex items-start gap-3">
                     <button
                       type="button"
-                      aria-pressed={done}
-                      aria-label={act}
+                      role="checkbox"
+                      aria-checked={done}
+                      aria-label={`${done ? t.completedTask : t.markDone}: ${taskLabel}`}
                       onClick={() => toggleTask(idx)}
                       className="min-w-[44px] min-h-[44px] -m-1.5 flex items-center justify-center shrink-0"
                     >
@@ -597,7 +586,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                             : "border-[#556B2F] bg-white text-transparent"
                         }`}
                       >
-                        <Check className="h-4 w-4" />
+                        {done && <Check className="h-4 w-4 stroke-[2.75]" />}
                       </span>
                     </button>
 
@@ -615,7 +604,7 @@ export function FarmDashboard({ lang, data, onEdit }: Props) {
                         </span>
                       </div>
                       <p className="font-mono text-[11px] text-[#495238]">
-                        {stage.stage_names[lang]} · {stage.trust.source}
+                        {stage.stage_names[lang]} · {humanizeTrustSource(stage.trust.source, lang)}
                       </p>
                     </div>
 

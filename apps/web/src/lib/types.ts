@@ -275,18 +275,9 @@ export interface SchemesResponse {
   trust: TrustMetadata;
 }
 
-export interface WhatsAppReplyResponse {
-  to_number: string;
-  intent: "weather" | "mandi" | "disease" | "fertilizer" | "help";
-  reply_text: string;
-  source: string;
-  kvk_contact: string;
-  trust: TrustMetadata;
-}
-
 export interface VoiceSynthesizeResponse {
   lang: Lang;
-  provider: "bhashini" | "browser_tts_fallback";
+  provider: "edge_tts" | "bhashini" | "browser_tts_fallback";
   audio_base64?: string | null;
   mime_type?: string | null;
   fallback_text: string;

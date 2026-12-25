@@ -99,7 +99,12 @@ def test_input_prices_comparison_and_validation_bounds(monkeypatch):
     assert "sanity bounds" in (reason or "")
 
 
-def test_mandi_advisor_best_mandi_and_sell_or_store():
+def test_mandi_advisor_best_mandi_and_sell_or_store(monkeypatch):
+    from app.engines import phase2 as phase2_eng
+
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    phase2_eng._firecrawl_cache._store.clear()
+
     # Lasalgaon coordinates (Niphad, Nashik) during July (month=7) when onion prices rise toward Oct
     resp = client.get(
         "/api/v1/mandi/advisor",
@@ -154,6 +159,137 @@ def test_firecrawl_mandi_extraction_and_sanity_bounds():
     assert advisor.firecrawl_live is True
     assert advisor.best_mandi.price_source == "firecrawl_live"
     assert "Firecrawl v2 Live Mandi Scrape" in advisor.trust.source
+    assert "https://" not in advisor.trust.source
+
+    # firecrawl_live is False when best_mandi uses reference_baseline
+    partial_advisor = build_mandi_advisor(
+        crop_cfg=load_crop("onion"),
+        districts_cfg=load_districts(),
+        mandi_history_cfg=load_mandi_history(),
+        crop_id="onion",
+        district="nashik",
+        live_prices={"Nashik APMC": 1200.0},
+        firecrawl_live=True,
+        live_sources=["https://agmarknet.gov.in"],
+    )
+    assert partial_advisor.best_mandi.price_source == "reference_baseline"
+    assert partial_advisor.firecrawl_live is False
+
+
+def test_firecrawl_excludes_social_and_pib_domains(monkeypatch):
+    import asyncio
+    import httpx
+    from app.core.loader import load_crop
+    from app.engines import phase2 as phase2_eng
+
+    captured = {}
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "data": [
+                    {"url": "https://www.facebook.com/post/1", "markdown": "Lasalgaon APMC ₹9999"},
+                    {"url": "https://www.youtube.com/watch?v=1", "markdown": "Lasalgaon APMC ₹8888"},
+                    {"url": "https://pib.gov.in/PressReleasePage.aspx?PRID=1", "markdown": "Lasalgaon APMC ₹7777"},
+                    {"url": "https://agmarknet.gov.in/onion", "markdown": "Lasalgaon APMC ₹2350"},
+                ]
+            }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            captured["query"] = json["query"]
+            return FakeResp()
+
+    phase2_eng._firecrawl_cache._store.clear()
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-fc-key")
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+
+    overrides, is_live, urls = asyncio.run(
+        phase2_eng._fetch_firecrawl_mandi_prices(load_crop("onion"), "onion", "nashik")
+    )
+    assert "-site:facebook.com" in captured["query"]
+    assert "-site:instagram.com" in captured["query"]
+    assert "-site:youtube.com" in captured["query"]
+    assert is_live is True
+    assert overrides == {"Lasalgaon APMC": 2350.0}
+    assert urls == ["https://agmarknet.gov.in/onion"]
+
+
+def test_disease_scan_lang_passed_to_gemini_vision(monkeypatch):
+    import asyncio
+    import json as json_mod
+    import httpx
+    from app.core.loader import load_crop, load_districts
+    from app.engines import phase2 as phase2_eng
+    from app.schemas.phase2 import DiseaseScanRequest
+
+    captured = {}
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json_mod.dumps(
+                                        {
+                                            "is_plant_or_crop": False,
+                                            "image_status": "not_a_crop_image",
+                                            "reason": "हा पिकाचा फोटो नाही.",
+                                            "matches": [],
+                                        },
+                                        ensure_ascii=False,
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, json=None):
+            captured["prompt"] = json["contents"][0]["parts"][0]["text"]
+            return FakeResp()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gem-key")
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+
+    res = asyncio.run(
+        phase2_eng.scan_crop_disease(
+            load_crop("onion"),
+            load_districts(),
+            DiseaseScanRequest(crop_id="onion", district="nashik", lang="mr", image_base64="ZmFrZQ=="),
+        )
+    )
+    assert "Marathi" in captured["prompt"]
+    assert res.image_feedback == "हा पिकाचा फोटो नाही."
 
 
 def test_diary_estimate_computes_cost_and_profit_per_acre():

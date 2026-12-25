@@ -1,35 +1,37 @@
+import json
+import httpx
 from fastapi.testclient import TestClient
 
+from app.engines.chat import _build_gemini_prompt
 from app.main import app
+from app.schemas.phase3 import ChatTurnRequest
 
 client = TestClient(app)
 
 
-def test_whatsapp_webhook_verification(monkeypatch):
-    monkeypatch.setenv("WHATSAPP_VERIFY_TOKEN", "krishiwindow-verify")
-    ok = client.get(
-        "/api/v1/whatsapp/webhook",
-        params={
-            "hub.mode": "subscribe",
-            "hub.verify_token": "krishiwindow-verify",
-            "hub.challenge": "123456",
-        },
-    )
-    assert ok.status_code == 200
-    assert ok.text == "123456"
-
-    bad = client.get(
-        "/api/v1/whatsapp/webhook",
-        params={"hub.mode": "subscribe", "hub.verify_token": "wrong", "hub.challenge": "123456"},
-    )
-    assert bad.status_code == 403
+def test_whatsapp_routes_removed():
+    assert client.get("/api/v1/whatsapp/webhook").status_code == 404
+    assert client.post("/api/v1/whatsapp/simulate", json={}).status_code == 404
 
 
-def test_whatsapp_simulate_routes_mandi_and_disease():
+def test_chat_turn_routes_mandi_disease_and_live_sync(monkeypatch):
+    from app.engines import chat as chat_eng
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+    called_live = {"count": 0}
+    orig_get_live = chat_eng.get_live_mandi_advisor
+
+    async def spy_get_live(*args, **kwargs):
+        called_live["count"] += 1
+        return await orig_get_live(*args, **kwargs)
+
+    monkeypatch.setattr(chat_eng, "get_live_mandi_advisor", spy_get_live)
+
     mandi_res = client.post(
-        "/api/v1/whatsapp/simulate",
+        "/api/v1/chat/turn",
         json={
-            "from_number": "+919876543210",
             "district": "nashik",
             "crop_id": "onion",
             "lang": "mr",
@@ -37,14 +39,14 @@ def test_whatsapp_simulate_routes_mandi_and_disease():
         },
     )
     assert mandi_res.status_code == 200
+    assert called_live["count"] == 1
     body = mandi_res.json()
     assert body["intent"] == "mandi"
     assert "₹" in body["reply_text"]
 
     dis_res = client.post(
-        "/api/v1/whatsapp/simulate",
+        "/api/v1/chat/turn",
         json={
-            "from_number": "+919876543210",
             "district": "dhule",
             "crop_id": "cotton",
             "lang": "en",
@@ -58,7 +60,122 @@ def test_whatsapp_simulate_routes_mandi_and_disease():
     assert "Krishi Vigyan Kendra" in dis_body["kvk_contact"]
 
 
-def test_voice_synthesize_fallback_without_bhashini_key():
+def test_chat_turn_voice_actions_tasks_mandi_filter_and_diary(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+    task_cases = [
+        ("mr", "आजचे पहिले काम पूर्ण झाले आहे", 0),
+        ("mr", "पहिले काम पूर्ण", 0),
+        ("en", "Mark first task done", 0),
+        ("en", "first task done", 0),
+        ("en", "task 1", 0),
+        ("hi", "पहला काम", 0),
+        ("mr", "दुसरे काम", 1),
+        ("en", "second task", 1),
+    ]
+    for lang, text, expected_idx in task_cases:
+        res = client.post(
+            "/api/v1/chat/turn",
+            json={"district": "nashik", "crop_id": "onion", "lang": lang, "message_text": text},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["action"] == "toggle_task", f"failed for {text}: {data}"
+        assert data["action_params"] == {"task_index": expected_idx}
+
+    # Voice mandi filter must win over navigate_tab
+    mandi_filter = client.post(
+        "/api/v1/chat/turn",
+        json={
+            "district": "nashik",
+            "crop_id": "onion",
+            "lang": "mr",
+            "message_text": "कापूस धुळे बाजारभाव दाखव",
+        },
+    )
+    assert mandi_filter.status_code == 200
+    mf_data = mandi_filter.json()
+    assert mf_data["intent"] == "mandi"
+    assert mf_data["action"] == "set_mandi_filter"
+    assert mf_data["action_params"] == {"crop_id": "cotton", "district": "dhule"}
+
+    # Diary categories must always be valid DiaryCategory values accepted by /api/v1/diary/estimate
+    for msg, expected_cat in [
+        ("कांदा विक्री 15000 नोंदवा", "harvest"),
+        ("इतर खर्च 500 नोंदवा", "labor"),
+    ]:
+        diary_turn = client.post(
+            "/api/v1/chat/turn",
+            json={"district": "nashik", "crop_id": "onion", "lang": "mr", "message_text": msg},
+        )
+        assert diary_turn.status_code == 200
+        dt_data = diary_turn.json()
+        assert dt_data["action"] == "add_diary_entry"
+        assert dt_data["action_params"]["category"] == expected_cat
+
+        est = client.post(
+            "/api/v1/diary/estimate",
+            json={
+                "crop_id": "onion",
+                "area_acres": 2.0,
+                "entries": [
+                    {
+                        "log_date": "2026-07-01",
+                        "category": dt_data["action_params"]["category"],
+                        "item_name": dt_data["action_params"]["item_name"],
+                        "cost_inr": dt_data["action_params"]["cost_inr"],
+                        "revenue_inr": dt_data["action_params"]["revenue_inr"],
+                    }
+                ],
+            },
+        )
+        assert est.status_code == 200
+
+
+def test_gemini_prompt_hindi_enforcement_target_crop_and_disease_boilerplate():
+    req = ChatTurnRequest(district="nashik", crop_id="onion", lang="hi", message_text="धुलिया कपास मंडी भाव बताओ")
+    mandi_prompt = _build_gemini_prompt(
+        req,
+        "hi",
+        "Cotton",
+        "KVK Dhule",
+        verified_data="Cotton rate",
+        target_crop="cotton",
+        target_dist="dhule",
+        intent="mandi",
+    )
+    assert "आहेत" in mandi_prompt
+    assert "Cotton (cotton)" in mandi_prompt
+    assert "district=dhule" in mandi_prompt
+    assert "chemical spray dosages" not in mandi_prompt
+
+    disease_prompt = _build_gemini_prompt(
+        req,
+        "hi",
+        "Cotton",
+        "KVK Dhule",
+        verified_data="Pink bollworm",
+        target_crop="cotton",
+        target_dist="dhule",
+        intent="disease",
+    )
+    assert "chemical spray dosages" in disease_prompt
+
+
+def test_voice_transcribe_and_synthesize_fallbacks(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("BHASHINI_API_KEY", raising=False)
+
+    tr_res = client.post(
+        "/api/v1/voice/transcribe",
+        json={"audio_base64": "ZmFrZQ==", "mime_type": "audio/webm", "lang": "mr"},
+    )
+    assert tr_res.status_code == 200
+    tr_data = tr_res.json()
+    assert tr_data["provider"] == "unavailable"
+    assert tr_data["lang"] == "mr"
+
     res = client.post(
         "/api/v1/voice/synthesize",
         json={"text": "कांदा काढणीपूर्वी पाऊस अपेक्षित आहे.", "lang": "mr"},
@@ -70,8 +187,6 @@ def test_voice_synthesize_fallback_without_bhashini_key():
 
 
 def _parse_sse(raw: str) -> list[tuple[str, dict]]:
-    import json
-
     events = []
     for block in raw.strip().split("\n\n"):
         event_name = ""
@@ -109,6 +224,7 @@ def test_chat_stream_ui_command_is_deterministic(monkeypatch):
 def test_chat_stream_marathi_advisory_fallback_and_gemini(monkeypatch):
     # 1. Without GEMINI_API_KEY -> immediate deterministic fallback
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
     fallback_res = client.post(
         "/api/v1/chat/stream",
         json={
@@ -125,9 +241,6 @@ def test_chat_stream_marathi_advisory_fallback_and_gemini(monkeypatch):
     assert next(data for ev, data in fb_events if ev == "done")["intent"] == "mandi"
 
     # 2. With GEMINI_API_KEY -> passes VERIFIED FARM DATA into prompt and strips **
-    import json
-    import httpx
-
     captured_prompt = {}
 
     class FakeStreamResponse:

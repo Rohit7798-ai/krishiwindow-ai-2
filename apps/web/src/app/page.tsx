@@ -92,8 +92,14 @@ export default function HomePage() {
       setContext(data);
       setEditing(false);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to connect to KrishiWindow API.";
-      setError(`${msg} (Make sure FastAPI is running on ${API_BASE})`);
+      const fallback =
+        lang === "mr"
+          ? "सर्व्हरशी संपर्क होऊ शकला नाही. कृपया इंटरनेट किंवा API तपासा."
+          : lang === "hi"
+          ? "सर्वर से संपर्क नहीं हो सका। कृपया इंटरनेट या API जांचें।"
+          : `Failed to connect to Smart Shetkari API (${API_BASE}).`;
+      const detail = err instanceof Error && err.message && err.message !== "Failed to fetch" ? err.message : "";
+      setError(detail ? `${fallback} (${detail})` : fallback);
     } finally {
       setLoading(false);
     }

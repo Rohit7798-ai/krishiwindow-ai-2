@@ -33,6 +33,17 @@ const SPEECH_LANG_MAP: Record<Lang, string> = {
 
 const STOP_WORDS = ["थांब", "बंद कर", "रुक जाओ", "रुको", "बंद करो", "stop", "exit"];
 
+const isUsableTranscript = (raw: string): boolean => {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return false;
+  const edgeTrimmed = trimmed.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed) || /^\d{1,2}:\d{2}(:\d{2})?$/.test(edgeTrimmed)) {
+    return false;
+  }
+  return true;
+};
+
 interface ChatMsg {
   id: string;
   role: "user" | "assistant";
@@ -156,8 +167,13 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelledRecordingRef = useRef(false);
+  const listenCancelledRef = useRef(false);
+  const speechCancelledRef = useRef(false);
+  const speechEpochRef = useRef(0);
   const fallbackTriggeredRef = useRef(false);
   const liveModeRef = useRef(false);
+  const autoSpeakRef = useRef(true);
+  const openRef = useRef(false);
   const speechQueueRef = useRef<string[]>([]);
   const speakingRef = useRef(false);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -165,6 +181,14 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   useEffect(() => {
     liveModeRef.current = liveMode;
   }, [liveMode]);
+
+  useEffect(() => {
+    autoSpeakRef.current = autoSpeak;
+  }, [autoSpeak]);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     setQuickReplies(t.defaultChips);
@@ -177,9 +201,13 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   }, [messages, open, interimText]);
 
   const cancelSpeech = () => {
+    speechCancelledRef.current = true;
+    speechEpochRef.current += 1;
     speechQueueRef.current = [];
     speakingRef.current = false;
     if (activeAudioRef.current) {
+      activeAudioRef.current.onended = null;
+      activeAudioRef.current.onerror = null;
       activeAudioRef.current.pause();
       activeAudioRef.current = null;
     }
@@ -216,16 +244,21 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   };
 
   const cancelAllListening = () => {
+    listenCancelledRef.current = true;
     clearRecordTimeout();
     fallbackTriggeredRef.current = false;
     cancelledRecordingRef.current = true;
     if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try {
-        recognitionRef.current.stop();
+        rec.abort ? rec.abort() : rec.stop();
       } catch {
         // ignore
       }
-      recognitionRef.current = null;
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       try {
@@ -250,8 +283,13 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   }, []);
 
   const playNextSentence = async (onQueueEmpty?: () => void) => {
+    if (speechCancelledRef.current) {
+      speechQueueRef.current = [];
+      speakingRef.current = false;
+      return;
+    }
     if (speakingRef.current || speechQueueRef.current.length === 0) {
-      if (!speakingRef.current && speechQueueRef.current.length === 0) {
+      if (!speakingRef.current && speechQueueRef.current.length === 0 && !speechCancelledRef.current) {
         onQueueEmpty?.();
       }
       return;
@@ -261,10 +299,16 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
       void playNextSentence(onQueueEmpty);
       return;
     }
+    const myEpoch = speechEpochRef.current;
     speakingRef.current = true;
 
     const finishOne = () => {
+      activeAudioRef.current = null;
       speakingRef.current = false;
+      if (speechCancelledRef.current || myEpoch !== speechEpochRef.current) {
+        speechQueueRef.current = [];
+        return;
+      }
       if (speechQueueRef.current.length > 0) {
         void playNextSentence(onQueueEmpty);
       } else {
@@ -278,19 +322,39 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: nextText.slice(0, 500), lang }),
       });
+      if (speechCancelledRef.current || myEpoch !== speechEpochRef.current) {
+        speakingRef.current = false;
+        return;
+      }
       if (res.ok) {
         const data: VoiceSynthesizeResponse = await res.json();
+        if (speechCancelledRef.current || myEpoch !== speechEpochRef.current) {
+          speakingRef.current = false;
+          return;
+        }
         if (data.audio_base64) {
           const audio = new Audio(`data:${data.mime_type ?? "audio/wav"};base64,${data.audio_base64}`);
           activeAudioRef.current = audio;
           audio.onended = finishOne;
           audio.onerror = finishOne;
           await audio.play();
+          if (speechCancelledRef.current || myEpoch !== speechEpochRef.current) {
+            audio.onended = null;
+            audio.onerror = null;
+            audio.pause();
+            if (activeAudioRef.current === audio) activeAudioRef.current = null;
+            speakingRef.current = false;
+          }
           return;
         }
       }
     } catch {
-      // fall back to browser speechSynthesis
+      // fall back to browser speechSynthesis unless cancelled
+    }
+
+    if (speechCancelledRef.current || myEpoch !== speechEpochRef.current) {
+      speakingRef.current = false;
+      return;
     }
 
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -305,7 +369,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   };
 
   const enqueueSentence = (sentence: string, onQueueEmpty?: () => void) => {
-    if (!sentence.trim()) return;
+    if (speechCancelledRef.current || !sentence.trim()) return;
     speechQueueRef.current.push(sentence.trim());
     void playNextSentence(onQueueEmpty);
   };
@@ -337,6 +401,12 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (listenCancelledRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        setListening(false);
+        setRecordingMode(null);
+        return;
+      }
       mediaStreamRef.current = stream;
       cancelledRecordingRef.current = false;
       audioChunksRef.current = [];
@@ -371,7 +441,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
         setListening(false);
         setRecordingMode(null);
 
-        if (cancelledRecordingRef.current) {
+        if (cancelledRecordingRef.current || listenCancelledRef.current) {
           return;
         }
 
@@ -382,6 +452,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
 
         if (audioBlob.size === 0) {
           setError(t.micFailed);
+          liveModeRef.current = false;
           setLiveMode(false);
           return;
         }
@@ -389,8 +460,12 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
         setTranscribing(true);
         try {
           const audioBase64 = await blobToBase64(audioBlob);
+          if (cancelledRecordingRef.current || listenCancelledRef.current) {
+            return;
+          }
           if (!audioBase64) {
             setError(t.micFailed);
+            liveModeRef.current = false;
             setLiveMode(false);
             return;
           }
@@ -404,24 +479,35 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
               lang,
             }),
           });
+          if (cancelledRecordingRef.current || listenCancelledRef.current) {
+            return;
+          }
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
           const data: { transcript?: string } = await res.json();
+          if (cancelledRecordingRef.current || listenCancelledRef.current) {
+            return;
+          }
           const transcript = (data.transcript ?? "").trim();
-          if (!transcript) {
+          if (!isUsableTranscript(transcript)) {
             setError(t.micFailed);
+            liveModeRef.current = false;
             setLiveMode(false);
             return;
           }
           if (STOP_WORDS.some((w) => transcript.toLowerCase().includes(w))) {
+            liveModeRef.current = false;
             setLiveMode(false);
             return;
           }
           void sendMessage(transcript);
         } catch {
-          setError(t.micFailed);
-          setLiveMode(false);
+          if (!cancelledRecordingRef.current && !listenCancelledRef.current) {
+            setError(t.micFailed);
+            liveModeRef.current = false;
+            setLiveMode(false);
+          }
         } finally {
           setTranscribing(false);
         }
@@ -445,6 +531,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
   const startListening = () => {
     // Barge-in: stop bot audio immediately when user taps mic
     cancelSpeech();
+    listenCancelledRef.current = false;
     setError(null);
 
     const SpeechRec =
@@ -470,24 +557,38 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rec.onresult = (ev: any) => {
+      if (listenCancelledRef.current) return;
       let interim = "";
       let finalStr = "";
+      let sawFinal = false;
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const piece = ev.results[i]?.[0]?.transcript ?? "";
-        if (ev.results[i].isFinal) finalStr += piece;
-        else interim += piece;
+        if (ev.results[i].isFinal) {
+          sawFinal = true;
+          finalStr += piece;
+        } else {
+          interim += piece;
+        }
       }
       setInterimText(interim);
-      if (finalStr.trim()) {
+      if (sawFinal) {
         setInterimText("");
         setListening(false);
         setRecordingMode(null);
         recognitionRef.current = null;
-        if (STOP_WORDS.some((w) => finalStr.toLowerCase().includes(w))) {
+        const cleaned = finalStr.trim();
+        if (!isUsableTranscript(cleaned)) {
+          setError(t.micFailed);
+          liveModeRef.current = false;
           setLiveMode(false);
           return;
         }
-        void sendMessage(finalStr.trim());
+        if (STOP_WORDS.some((w) => cleaned.toLowerCase().includes(w))) {
+          liveModeRef.current = false;
+          setLiveMode(false);
+          return;
+        }
+        void sendMessage(cleaned);
       }
     };
 
@@ -497,9 +598,16 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
       recognitionRef.current = null;
       setInterimText("");
 
+      if (listenCancelledRef.current || errCode === "aborted") {
+        setListening(false);
+        setRecordingMode(null);
+        return;
+      }
+
       if (errCode === "not-allowed" || errCode === "service-not-allowed") {
         setListening(false);
         setRecordingMode(null);
+        liveModeRef.current = false;
         setLiveMode(false);
         setError(t.micFailed);
         return;
@@ -522,6 +630,11 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     try {
       rec.start();
     } catch {
+      if (listenCancelledRef.current) {
+        setListening(false);
+        setRecordingMode(null);
+        return;
+      }
       fallbackTriggeredRef.current = true;
       recognitionRef.current = null;
       void startMediaRecording();
@@ -533,6 +646,9 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     if (!msgText || loading) return;
 
     cancelSpeech();
+    if (autoSpeakRef.current && openRef.current) {
+      speechCancelledRef.current = false;
+    }
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: "user", text: msgText };
     const botId = `b-${Date.now() + 1}`;
     const nextHistory = [...messages, userMsg];
@@ -544,7 +660,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     let streamedText = "";
     let sentenceBuf = "";
     const maybeRelisten = () => {
-      if (liveModeRef.current) {
+      if (openRef.current && liveModeRef.current) {
         startListening();
       }
     };
@@ -608,7 +724,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                 prev.map((m) => (m.id === botId ? { ...m, text: streamedText } : m))
               );
 
-              if (autoSpeak) {
+              if (autoSpeakRef.current && openRef.current && !speechCancelledRef.current) {
                 const match = sentenceBuf.match(/^([\s\S]*?[.।?!])(?:\s+|$)/);
                 if (match) {
                   enqueueSentence(match[1]);
@@ -624,15 +740,20 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                     : m
                 )
               );
-              if (doneData.quick_replies?.length) {
-                setQuickReplies(doneData.quick_replies);
+              if (Array.isArray(doneData.quick_replies)) {
+                const cleanChips = doneData.quick_replies
+                  .map((chip) => (typeof chip === "string" ? chip.trim() : ""))
+                  .filter(Boolean);
+                if (cleanChips.length > 0) {
+                  setQuickReplies(cleanChips);
+                }
               }
             }
           }
         }
       }
 
-      if (autoSpeak) {
+      if (autoSpeakRef.current && openRef.current && !speechCancelledRef.current) {
         if (sentenceBuf.trim()) {
           enqueueSentence(sentenceBuf.trim(), maybeRelisten);
         } else if (!speakingRef.current && speechQueueRef.current.length === 0) {
@@ -658,10 +779,13 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
 
   const toggleLiveMode = () => {
     if (liveMode) {
+      liveModeRef.current = false;
       setLiveMode(false);
       cancelAllListening();
       cancelSpeech();
     } else {
+      autoSpeakRef.current = true;
+      liveModeRef.current = true;
       setAutoSpeak(true);
       setLiveMode(true);
       startListening();
@@ -675,7 +799,10 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
         <div className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              openRef.current = true;
+              setOpen(true);
+            }}
             aria-label={t.fabLabel}
             className="inline-flex items-center gap-2.5 group"
           >
@@ -706,42 +833,44 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
             </div>
 
             {/* Header */}
-            <header className="px-4 py-3 border-b border-[#C9C4B0] bg-[#F7F4EC] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#556B2F] text-white">
-                  <Sprout className="h-5 w-5" />
+            <header className="px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-[#C9C4B0] bg-[#F7F4EC] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+                <span className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-[#556B2F] text-white">
+                  <Sprout className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-[#1F2414] truncate">{t.title}</h2>
-                  <p className="text-[11px] font-medium text-[#495238] truncate">
+                  <h2 className="text-[13px] sm:text-sm font-bold text-[#1F2414] leading-snug">{t.title}</h2>
+                  <p className="text-[11px] font-medium text-[#495238] leading-snug">
                     {farm.crop_names[lang]} · {farm.location.taluka_names[lang]} · {farm.area.acres.toFixed(1)}{" "}
                     {lang === "mr" ? "एकर" : lang === "hi" ? "एकड़" : "acres"}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={toggleLiveMode}
-                  className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                  className={`inline-flex h-9 sm:h-10 items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                     liveMode
                       ? "border-[#C65D36] bg-[#FCE8E0] text-[#6D2812] animate-pulse"
                       : "border-[#556B2F] bg-[#E2EFE9] text-[#1E3F31] hover:bg-[#556B2F] hover:text-white"
                   }`}
                 >
-                  <Radio className="h-3.5 w-3.5" />
+                  <Radio className="h-3.5 w-3.5 shrink-0" />
                   <span>{liveMode ? t.liveActive : t.liveStart}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    if (autoSpeak) cancelSpeech();
-                    setAutoSpeak((prev) => !prev);
+                    const next = !autoSpeak;
+                    autoSpeakRef.current = next;
+                    if (!next) cancelSpeech();
+                    setAutoSpeak(next);
                   }}
                   title={autoSpeak ? t.autoSpeakOn : t.autoSpeakOff}
                   aria-label={autoSpeak ? t.autoSpeakOn : t.autoSpeakOff}
-                  className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                  className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors ${
                     autoSpeak
                       ? "border-[#556B2F]/30 bg-[#E2EFE9] text-[#1E3F31]"
                       : "border-[#C9C4B0] bg-white text-[#495238]"
@@ -752,13 +881,15 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                 <button
                   type="button"
                   onClick={() => {
+                    openRef.current = false;
+                    liveModeRef.current = false;
                     setLiveMode(false);
                     cancelAllListening();
                     cancelSpeech();
                     setOpen(false);
                   }}
                   aria-label="Close assistant"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#C9C4B0] bg-white text-[#1F2414] hover:bg-[#EAD9B5]"
+                  className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-[#C9C4B0] bg-white text-[#1F2414] hover:bg-[#EAD9B5]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -794,6 +925,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                           type="button"
                           onClick={() => {
                             cancelSpeech();
+                            speechCancelledRef.current = false;
                             enqueueSentence(m.text);
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-[#C9C4B0] bg-white px-3 py-1 text-xs font-semibold text-[#1F2414] hover:bg-[#EAD9B5]"
@@ -801,7 +933,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                           <Volume2 className="h-3.5 w-3.5 text-[#556B2F]" />
                           {t.listen}
                         </button>
-                        {m.action && m.action !== "none" && (
+                        {m.action && m.action !== "none" && m.action !== "call_kvk" && (
                           <button
                             type="button"
                             onClick={() => onExecuteAction(m.action!, m.actionParams ?? {})}
@@ -811,10 +943,19 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
                             <ArrowRight className="h-3 w-3" />
                           </button>
                         )}
-                        {m.intent === "disease" && (
+                        {(m.intent === "disease" || m.action === "call_kvk") && (
                           <a
-                            href={`tel:${farm.location.kvk.phone}`}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#C9C4B0] bg-white px-3 py-1 text-xs font-semibold text-[#6D2812]"
+                            href={`tel:${
+                              typeof m.actionParams?.phone === "string" && m.actionParams.phone.trim()
+                                ? m.actionParams.phone.trim()
+                                : farm.location.kvk.phone
+                            }`}
+                            onClick={() => {
+                              if (m.action === "call_kvk") {
+                                onExecuteAction("call_kvk", m.actionParams ?? {});
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#C9C4B0] bg-white px-3 py-1 text-xs font-semibold text-[#6D2812] hover:bg-[#FCE8E0]"
                           >
                             <PhoneCall className="h-3 w-3" />
                             {t.callKvk}
@@ -834,13 +975,13 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
             </div>
 
             {/* Quick-Reply Chips */}
-            <div className="px-4 py-2 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-t border-[#C9C4B0]/60 bg-[#F7F4EC]">
+            <div className="px-3.5 sm:px-4 py-2 flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-[#C9C4B0]/60 bg-[#F7F4EC]">
               {quickReplies.map((chip) => (
                 <button
                   key={chip}
                   type="button"
                   onClick={() => void sendMessage(chip)}
-                  className="shrink-0 rounded-full bg-[#EAD9B5] px-3.5 py-1.5 text-xs font-semibold text-[#354414] hover:bg-[#DAD4BE] transition-colors"
+                  className="rounded-full bg-[#EAD9B5] px-3 py-1.5 text-xs font-semibold text-[#354414] hover:bg-[#DAD4BE] transition-colors"
                 >
                   {chip}
                 </button>

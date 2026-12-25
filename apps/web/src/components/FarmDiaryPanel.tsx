@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Calculator, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Calculator, Check, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { formatSignedInr } from "@/lib/i18n";
 import type {
   DiaryCategory,
@@ -105,9 +105,10 @@ function computeOfflineEstimate(
 ): DiaryEstimateResponse {
   const totalCost = entries.reduce((sum, e) => sum + (Number(e.cost_inr) || 0), 0);
   const recordedRevenue = entries.reduce((sum, e) => sum + (Number(e.revenue_inr) || 0), 0);
-  const projectedRevenue =
-    expectedYieldQtl !== null && expectedPricePerQtl !== null ? expectedYieldQtl * expectedPricePerQtl : 0;
-  const expectedRevenue = Math.max(recordedRevenue, projectedRevenue);
+  const expectedRevenue =
+    expectedYieldQtl !== null && expectedPricePerQtl !== null
+      ? expectedYieldQtl * expectedPricePerQtl
+      : recordedRevenue;
   const expectedProfit = expectedRevenue - totalCost;
   const costByCategory: Record<string, number> = {};
   for (const e of entries) {
@@ -155,17 +156,39 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setEntries(parsed);
-      } else {
+    const VALID_CATS = new Set<DiaryCategory>(["seed", "fertilizer", "pesticide", "labor", "irrigation", "harvest"]);
+    const loadEntries = () => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setEntries(
+              parsed.map((item) => {
+                const rawCat = String(item?.category ?? "").toLowerCase();
+                const rev = Math.max(0, Number(item?.revenue_inr) || 0);
+                const category: DiaryCategory = VALID_CATS.has(rawCat as DiaryCategory)
+                  ? (rawCat as DiaryCategory)
+                  : rawCat === "harvest_sale" || rev > 0
+                  ? "harvest"
+                  : "labor";
+                return { ...item, category };
+              })
+            );
+            return;
+          }
+        }
+        setEntries([]);
+      } catch {
         setEntries([]);
       }
-    } catch {
-      setEntries([]);
-    }
+    };
+
+    setEstimate(null);
+    setEditingIdx(null);
+    loadEntries();
+    window.addEventListener("kw2_diary_updated", loadEntries);
+    return () => window.removeEventListener("kw2_diary_updated", loadEntries);
   }, [storageKey]);
 
   const persistEntries = (next: DiaryEntryInput[]) => {
@@ -384,7 +407,7 @@ export function FarmDiaryPanel({ lang, farm }: Props) {
               type="submit"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-[#556B2F] px-6 text-sm font-semibold text-white hover:bg-[#354414] active:scale-95 transition-transform"
             >
-              <Plus className="h-4 w-4" />
+              {editingIdx !== null ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               {editingIdx !== null
                 ? lang === "mr"
                   ? "नोंद अपडेट करा"

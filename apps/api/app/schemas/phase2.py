@@ -26,6 +26,7 @@ DiaryCategory = Literal[
 class DiseaseScanRequest(BaseModel):
     crop_id: CropId
     district: DistrictId
+    lang: Literal["mr", "hi", "en"] = "en"
     symptoms_text: Optional[str] = None
     selected_symptoms: list[str] = Field(default_factory=list)
     image_base64: Optional[str] = None

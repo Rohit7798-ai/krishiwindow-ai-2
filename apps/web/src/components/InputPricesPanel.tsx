@@ -35,6 +35,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     stageGuide: "Stage guide · Not soil-specific",
     soilSpecific: "Soil-specific dose",
     recommendedInput: "Area-scaled NPK requirement",
+    kgUnit: "kg",
     totalLabel: "total",
     waitRain: "Check spray/rain window",
     stageDose: "Stage dose",
@@ -61,6 +62,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     stageGuide: "अवस्था मार्गदर्शक · माती परीक्षणानुसार नाही",
     soilSpecific: "माती परीक्षणानुसार मात्रा",
     recommendedInput: "क्षेत्रफळानुसार NPK गरज",
+    kgUnit: "किलो",
     totalLabel: "एकूण",
     waitRain: "पाऊस / फवारणी वेळ तपासा",
     stageDose: "अवस्था मात्रा",
@@ -87,6 +89,7 @@ const LABELS: Record<Lang, Record<string, string>> = {
     stageGuide: "अवस्था गाइड · मिट्टी जांच आधारित नहीं",
     soilSpecific: "मिट्टी जांच आधारित खुराक",
     recommendedInput: "क्षेत्रफल अनुसार NPK आवश्यकता",
+    kgUnit: "किग्रा",
     totalLabel: "कुल",
     waitRain: "बारिश / छिड़काव समय जांचें",
     stageDose: "अवस्था खुराक",
@@ -131,7 +134,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const cacheKey = `kw2_inputs_${farm.location.district}_${category}`;
+    const cacheKey = `kw2_inputs_${farm.location.district}_${farm.area.acres.toFixed(4)}_${category}`;
     const fetchPrices = async () => {
       setLoading(true);
       setError(null);
@@ -156,7 +159,13 @@ export function InputPricesPanel({ lang, farm }: Props) {
           if (cached) {
             setData(cached);
           } else {
-            setError(err instanceof Error ? err.message : "Could not fetch input prices.");
+            const fallbackErr =
+              lang === "mr"
+                ? "निविष्ठा दर लोड होऊ शकले नाहीत."
+                : lang === "hi"
+                ? "इनपुट भाव लोड नहीं हो सके।"
+                : "Could not fetch input prices.";
+            setError(err instanceof Error && err.message && err.message !== "Failed to fetch" ? err.message : fallbackErr);
           }
         }
       } finally {
@@ -167,7 +176,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
     };
     fetchPrices();
     return () => controller.abort();
-  }, [farm.location.district, farm.location.latitude, farm.location.longitude, farm.area.acres, category]);
+  }, [farm.location.district, farm.location.latitude, farm.location.longitude, farm.area.acres, category, lang]);
 
   const { fertilizer, stage } = farm;
   const acresSafe = Math.max(fertilizer.area_acres, 0.01);
@@ -186,7 +195,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
       return;
     }
     window.speechSynthesis.cancel();
-    const text = `${t.recommendedInput}: ${t.nitrogen} ${fertilizer.nitrogen_kg} kg, ${t.phosphorus} ${fertilizer.phosphorus_kg} kg, ${t.potassium} ${fertilizer.potassium_kg} kg. ${localizedNote}`;
+    const text = `${t.recommendedInput}: ${t.nitrogen} ${fertilizer.nitrogen_kg} ${t.kgUnit}, ${t.phosphorus} ${fertilizer.phosphorus_kg} ${t.kgUnit}, ${t.potassium} ${fertilizer.potassium_kg} ${t.kgUnit}. ${localizedNote}`;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = TTS_LOCALE[lang];
     utterance.onend = () => setSpeaking(false);
@@ -223,7 +232,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
         <div className="flex items-center justify-between px-1">
           <span className="text-xs font-semibold text-[#495238]">{t.recommendedInput}</span>
           <span className="font-mono text-xs text-[#495238] tabular-nums">
-            {totalNpkKg} kg {t.totalLabel}
+            {totalNpkKg} {t.kgUnit} {t.totalLabel}
           </span>
         </div>
 
@@ -242,7 +251,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
             <div className="rounded-2xl bg-white/10 p-3">
               <div className="text-[11px] text-white/80">{t.nitrogen}</div>
               <div className="font-mono text-xl font-bold text-white tabular-nums">
-                {fertilizer.nitrogen_kg} kg
+                {fertilizer.nitrogen_kg} {t.kgUnit}
               </div>
               <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {nPerAcre} {t.perAcre}
@@ -251,7 +260,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
             <div className="rounded-2xl bg-white/10 p-3">
               <div className="text-[11px] text-white/80">{t.phosphorus}</div>
               <div className="font-mono text-xl font-bold text-white tabular-nums">
-                {fertilizer.phosphorus_kg} kg
+                {fertilizer.phosphorus_kg} {t.kgUnit}
               </div>
               <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {pPerAcre} {t.perAcre}
@@ -260,7 +269,7 @@ export function InputPricesPanel({ lang, farm }: Props) {
             <div className="rounded-2xl bg-white/10 p-3">
               <div className="text-[11px] text-white/80">{t.potassium}</div>
               <div className="font-mono text-xl font-bold text-white tabular-nums">
-                {fertilizer.potassium_kg} kg
+                {fertilizer.potassium_kg} {t.kgUnit}
               </div>
               <div className="font-mono text-[11px] text-[#F4B400] tabular-nums">
                 {kPerAcre} {t.perAcre}
@@ -283,7 +292,11 @@ export function InputPricesPanel({ lang, farm }: Props) {
               type="button"
               onClick={() => {
                 setTrustOpen(true);
-                trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                window.requestAnimationFrame(() => {
+                  window.setTimeout(() => {
+                    trustRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }, 60);
+                });
               }}
               className="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border border-white/30 text-white text-sm font-semibold hover:bg-white/10 transition-colors"
             >

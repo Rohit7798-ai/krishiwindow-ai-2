@@ -5,6 +5,7 @@ import json
 import os
 import re
 from typing import Any, Optional
+from urllib.parse import urlparse
 import httpx
 
 from app.core.validation import TTLCache, validate_input_price_inr, validate_price_per_qtl
@@ -69,6 +70,11 @@ async def _try_gemini_vision(
         {"id": d["id"], "name": d["names"]["en"], "symptoms": d["symptoms"]}
         for d in crop_cfg.get("diseases", [])
     ]
+    reason_lang_rule = {
+        "mr": "Write the 'reason' field ONLY in natural Marathi using Devanagari script (मराठी).",
+        "hi": "Write the 'reason' field ONLY in natural Hindi using Devanagari script (हिंदी).",
+        "en": "Write the 'reason' field in clear, simple English.",
+    }.get(payload.lang, "Write the 'reason' field in clear, simple English.")
     prompt = (
         f"You are an agricultural plant pathology classifier for {crop_cfg['names']['en']}. "
         "First check if the uploaded image actually shows a plant, leaf, stem, bulb, or crop. "
@@ -79,6 +85,7 @@ async def _try_gemini_vision(
         "Otherwise set is_plant_or_crop=true, image_status='crop_disease' (or 'unclear' if blurry), and match ONLY against these verified disease IDs: "
         f"{json.dumps(diseases_summary)}. "
         f"Farmer symptoms: {payload.symptoms_text or 'none'}; selected: {payload.selected_symptoms}. "
+        f"{reason_lang_rule} "
         "Return strict JSON: "
         "{\"is_plant_or_crop\": true, \"image_status\": \"crop_disease\", \"reason\": \"short explanation\", "
         "\"matches\": [{\"disease_id\": \"...\", \"confidence\": 0.0, \"matched_symptoms\": [\"...\"]}]}. "
@@ -142,7 +149,12 @@ async def scan_crop_disease(
 
     vision_out = await _try_gemini_vision(crop_cfg, payload)
     if vision_out and vision_out["image_status"] == "not_a_crop_image":
-        reason = vision_out.get("reason") or "Uploaded photo does not appear to be a crop or leaf image."
+        default_not_crop = {
+            "mr": "अपलोड केलेला फोटो पिकाचा किंवा पानाचा दिसत नाही.",
+            "hi": "अपलोड की गई फोटो फसल या पत्ती की नहीं लग रही है।",
+            "en": "Uploaded photo does not appear to be a crop or leaf image.",
+        }.get(payload.lang, "Uploaded photo does not appear to be a crop or leaf image.")
+        reason = vision_out.get("reason") or default_not_crop
         return DiseaseScanResponse(
             crop_id=payload.crop_id,
             district=payload.district,
@@ -163,7 +175,12 @@ async def scan_crop_disease(
         )
 
     if vision_out and vision_out["image_status"] == "healthy_crop" and not vision_out["matches"] and not payload.selected_symptoms and not payload.symptoms_text:
-        reason = vision_out.get("reason") or "No visible disease or pest symptoms detected in the crop photo."
+        default_healthy = {
+            "mr": "पिकाच्या फोटोमध्ये कोणताही रोग किंवा कीड दिसत नाही.",
+            "hi": "फसल की फोटो में कोई रोग या कीट के लक्षण नहीं दिख रहे हैं।",
+            "en": "No visible disease or pest symptoms detected in the crop photo.",
+        }.get(payload.lang, "No visible disease or pest symptoms detected in the crop photo.")
+        reason = vision_out.get("reason") or default_healthy
         return DiseaseScanResponse(
             crop_id=payload.crop_id,
             district=payload.district,
@@ -428,7 +445,11 @@ async def _fetch_firecrawl_mandi_prices(
     mandi_names = [m["name"] for m in mandis]
     short_names = " ".join(m.replace(" APMC", "").replace(" Banana Market", "") for m in mandi_names[:3])
     crop_en = crop_cfg.get("names", {}).get("en", crop_id)
-    query = f"{crop_en} mandi modal price quintal {short_names} Maharashtra agmarknet msamb"
+    query = (
+        f"{crop_en} mandi modal price quintal {short_names} Maharashtra agmarknet msamb "
+        "-site:facebook.com -site:instagram.com -site:youtube.com"
+    )
+    excluded_domains = ("facebook.com", "instagram.com", "youtube.com", "youtu.be", "pib.gov.in")
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -453,9 +474,12 @@ async def _fetch_firecrawl_mandi_prices(
         for item in results_list or []:
             if not isinstance(item, dict):
                 continue
-            url = item.get("url")
+            url = str(item.get("url") or "").strip()
+            host = urlparse(url).netloc.lower().split(":")[0]
+            if host and any(host == d or host.endswith(f".{d}") for d in excluded_domains):
+                continue
             if url and url not in source_urls:
-                source_urls.append(str(url))
+                source_urls.append(url)
             combined_chunks.append(
                 "\n".join(
                     str(item.get(k) or "")
@@ -568,16 +592,16 @@ def build_mandi_advisor(
             f"is favorable versus next month's seasonal average (₹{next_avg:.0f}/qtl, {pct_change:+.1f}%)."
         )
 
+    effective_firecrawl_live = bool(firecrawl_live and best_mandi.price_source == "firecrawl_live")
     source_label = "APMC Reference Directory + Agmarknet/MSAMB 5-Year Seasonal Averages"
-    if firecrawl_live:
-        urls_note = f" ({', '.join(live_sources)})" if live_sources else ""
-        source_label = f"Firecrawl v2 Live Mandi Scrape{urls_note} + 5-Year Seasonal Averages"
+    if effective_firecrawl_live:
+        source_label = "Firecrawl v2 Live Mandi Scrape + 5-Year Seasonal Averages"
 
     return MandiAdvisorResponse(
         crop_id=crop_id,
         district=district,
         quantity_qtl=quantity_qtl,
-        firecrawl_live=firecrawl_live,
+        firecrawl_live=effective_firecrawl_live,
         best_mandi=best_mandi,
         mandis=mandi_items,
         sell_or_store=SellOrStoreAdvice(
@@ -598,7 +622,7 @@ def build_mandi_advisor(
                 f"district={district}",
                 f"coords=({round(farm_lat, 4)}, {round(farm_lon, 4)})",
                 f"month={curr_month}",
-                f"firecrawl_live={firecrawl_live}",
+                f"firecrawl_live={effective_firecrawl_live}",
             ],
             source=source_label,
             freshness=datetime.now(timezone.utc).isoformat(),

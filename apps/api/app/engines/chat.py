@@ -1,20 +1,30 @@
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import os
 import re
+from typing import Any, Optional
 import httpx
 
 from app.core.loader import load_crop, load_districts, load_mandi_history
-from app.engines.phase2 import build_mandi_advisor, scan_crop_disease
+from app.engines.phase2 import get_live_mandi_advisor, scan_crop_disease
 from app.schemas.farm import CropId, DistrictId, TrustMetadata
 from app.schemas.phase2 import DiseaseScanRequest
 from app.schemas.phase3 import (
     ChatTurnRequest,
     ChatTurnResponse,
     LangCode,
-    WhatsAppReplyResponse,
 )
+
+
+@dataclass
+class _AdvisoryReply:
+    intent: str
+    reply_text: str
+    source: str
+    kvk_contact: str
+    trust: TrustMetadata
 
 
 def _detect_intent(text: str) -> str:
@@ -78,15 +88,15 @@ def _resolve_reply_lang(message_text: str, declared_lang: LangCode) -> LangCode:
     return declared_lang
 
 
-async def build_whatsapp_reply(
-    from_number: str,
+async def _build_advisory_reply(
     district: DistrictId,
     crop_id: CropId,
     lang: LangCode,
     message_text: str,
     latitude: float | None = None,
     longitude: float | None = None,
-) -> WhatsAppReplyResponse:
+    quantity_qtl: float = 10.0,
+) -> _AdvisoryReply:
     now_iso = datetime.now(timezone.utc).isoformat()
     lang = _resolve_reply_lang(message_text, lang)
     districts_cfg = load_districts()
@@ -101,7 +111,7 @@ async def build_whatsapp_reply(
 
     if intent == "mandi":
         mandi_history_cfg = load_mandi_history()
-        advisor = build_mandi_advisor(
+        advisor = await get_live_mandi_advisor(
             crop_cfg=crop_cfg,
             districts_cfg=districts_cfg,
             mandi_history_cfg=mandi_history_cfg,
@@ -109,7 +119,7 @@ async def build_whatsapp_reply(
             district=district,
             lat=latitude,
             lon=longitude,
-            quantity_qtl=10.0,
+            quantity_qtl=quantity_qtl,
         )
         best = advisor.best_mandi
         sos = advisor.sell_or_store
@@ -142,6 +152,7 @@ async def build_whatsapp_reply(
             payload=DiseaseScanRequest(
                 crop_id=crop_id,
                 district=district,
+                lang=lang,
                 symptoms_text=message_text,
             ),
         )
@@ -286,24 +297,23 @@ async def build_whatsapp_reply(
         intent = "help"
         if lang == "mr":
             reply = (
-                f"KrishiWindow AI 2.0 ({dist_name} · {crop_name}): "
+                f"Smart Shetkari ({dist_name} · {crop_name}): "
                 "मंडी भाव ('भाव'), रोग/कीड ('रोग'), खत मात्रा ('खत') किंवा हवामान ('हवामान') विचारण्यासाठी मेसेज करा."
             )
         elif lang == "hi":
             reply = (
-                f"KrishiWindow AI 2.0 ({dist_name} · {crop_name}): "
+                f"Smart Shetkari ({dist_name} · {crop_name}): "
                 "मंडी भाव ('भाव'), रोग ('रोग'), खाद ('खाद') या मौसम ('मौसम') पूछने के लिए संदेश भेजें।"
             )
         else:
             reply = (
-                f"KrishiWindow AI 2.0 ({dist_name} · {crop_name}): "
-                "Reply with 'mandi', 'disease', 'fertilizer', or 'weather' for verified advice."
+                f"Smart Shetkari ({dist_name} · {crop_name}): "
+                "Ask about 'mandi', 'disease', 'fertilizer', or 'weather' for verified advice."
             )
-        source = "KrishiWindow Deterministic WhatsApp Router"
+        source = "KrishiWindow Deterministic Chat Router"
 
-    return WhatsAppReplyResponse(
-        to_number=from_number,
-        intent=intent,  # type: ignore[arg-type]
+    return _AdvisoryReply(
+        intent=intent,
         reply_text=reply,
         source=source,
         kvk_contact=kvk_line,
@@ -335,32 +345,72 @@ def _quick_replies(lang: LangCode, intent: str) -> list[str]:
 _ADVISORY_INTENTS = ("mandi", "disease", "fertilizer", "weather", "help")
 
 
+def _extract_mandi_targets(
+    low: str,
+    payload: ChatTurnRequest,
+) -> tuple[CropId, DistrictId, Optional[int], Optional[CropId], Optional[DistrictId]]:
+    explicit_crop: Optional[CropId] = (
+        "cotton" if any(k in low for k in ("कापूस", "कपास", "cotton"))
+        else "banana" if any(k in low for k in ("केळी", "केला", "banana"))
+        else "onion" if any(k in low for k in ("कांदा", "प्याज", "onion"))
+        else None
+    )
+    explicit_dist: Optional[DistrictId] = (
+        "dhule" if any(k in low for k in ("धुळे", "धुले", "dhule"))
+        else "jalgaon" if any(k in low for k in ("जळगाव", "जलगांव", "jalgaon"))
+        else "nashik" if any(k in low for k in ("नाशिक", "नासिक", "nashik"))
+        else None
+    )
+    qtl_match = re.search(r"(\d+)\s*(?:क्विंटल|qtl|quintal)", low)
+    target_qtl = int(qtl_match.group(1)) if qtl_match else None
+    return (
+        explicit_crop or payload.crop_id,
+        explicit_dist or payload.district,
+        target_qtl,
+        explicit_crop,
+        explicit_dist,
+    )
+
+
 def _build_gemini_prompt(
     payload: ChatTurnRequest,
     effective_lang: LangCode,
     crop_name_en: str,
     kvk_contact: str,
     verified_data: str = "",
+    target_crop: Optional[CropId] = None,
+    target_dist: Optional[DistrictId] = None,
+    intent: str = "",
 ) -> str:
     lang_label = {"mr": "Marathi", "hi": "Hindi", "en": "English"}[effective_lang]
     script_rule = {
         "mr": "ONLY in natural Marathi using Devanagari script (मराठी)",
-        "hi": "ONLY in natural Hindi using Devanagari script (हिंदी)",
+        "hi": (
+            "ONLY in natural, standard Hindi using Devanagari script (हिंदी). "
+            "Do NOT output Marathi words or grammar such as 'आहेत', 'आहे', 'नाशिकचे', 'करा', 'घ्या', 'मध्ये', or 'पाहिजे' — "
+            "always use standard Hindi equivalents ('हैं', 'है', 'नासिक के', 'करें', 'लें', 'में', 'चाहिए')"
+        ),
         "en": "ONLY in clear, simple English",
     }[effective_lang]
     history_str = "\n".join(f"{h.role}: {h.text}" for h in payload.history[-4:])
     verified_block = f"VERIFIED FARM DATA: {verified_data}\n" if verified_data else ""
+    eff_crop = target_crop or payload.crop_id
+    eff_dist = target_dist or payload.district
+    disease_rule = (
+        " Never invent chemical spray dosages; advise checking KVK for chemical doses."
+        if intent == "disease"
+        else ""
+    )
     return (
         f"You are Smart Shetkari, a warm, practical farming assistant.\n"
         f"CRITICAL LANGUAGE RULE: Respond {script_rule}. Even if context fields below are in English, "
         f"NEVER reply in English when {lang_label} is requested, and NEVER use markdown **bold** asterisks.\n"
-        f"Farmer context: district={payload.district}, crop={crop_name_en}, area={payload.area_acres} acres, KVK={kvk_contact}.\n"
+        f"Farmer context: district={eff_dist}, crop={crop_name_en} ({eff_crop}), area={payload.area_acres} acres, KVK={kvk_contact}.\n"
         f"{verified_block}"
         f"Recent chat:\n{history_str}\n"
         f"Farmer asks: {payload.message_text.strip()}\n"
         f"Rewrite and expand the VERIFIED FARM DATA into a warm, natural spoken {lang_label} answer (2-3 sentences). "
-        f"Preserve all exact prices, NPK numbers, thresholds, and KVK numbers from VERIFIED FARM DATA. "
-        f"Never invent chemical spray dosages; advise checking KVK for chemical doses."
+        f"Preserve all exact prices, NPK numbers, thresholds, and KVK numbers from VERIFIED FARM DATA.{disease_rule}"
     )
 
 
@@ -371,14 +421,31 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
     low = msg.lower()
 
     districts_cfg = load_districts()
-    crop_cfg = load_crop(payload.crop_id)
     dist_cfg = districts_cfg[payload.district]
     kvk = dist_cfg["kvk"]
     kvk_line = f"{kvk['name']} ({kvk['phone']})"
 
     # 1. Task completion by voice
-    if any(k in low for k in ("पहिले काम", "पहला काम", "task 1", "पहिलं काम", "दुसरे काम", "दूसरा काम", "task 2", "काम पूर्ण", "काम झाले", "काम हो गया")):
-        task_idx = 1 if any(k in low for k in ("दुसरे", "दूसरा", "2")) else 0
+    if any(
+        k in low
+        for k in (
+            "पहिले काम",
+            "पहिलं काम",
+            "पहला काम",
+            "first task",
+            "task 1",
+            "दुसरे काम",
+            "दुसरं काम",
+            "दूसरा काम",
+            "second task",
+            "task 2",
+            "काम पूर्ण",
+            "काम झाले",
+            "काम हो गया",
+            "task done",
+        )
+    ):
+        task_idx = 1 if any(k in low for k in ("दुसरे", "दुसरं", "दूसरा", "second", "task 2")) else 0
         reply = (
             f"आजचे काम #{task_idx + 1} पूर्ण म्हणून नोंदवले आहे."
             if lang == "mr"
@@ -402,7 +469,20 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
     if amt_match and any(k in low for k in ("नोंदव", "नोंद करा", "खर्च", "विक्री", "लिखो", "दर्ज", "log", "add expense", "spent", "sold")):
         amount = float(amt_match.group(1).replace(",", ""))
         is_sale = any(k in low for k in ("विक्री", "बिक्री", "sale", "sold", "उत्पन्न", "कमाई"))
-        cat = "harvest_sale" if is_sale else "fertilizer" if any(k in low for k in ("खत", "खाद", "युरिया", "dap", "urea", "npk")) else "pesticide" if any(k in low for k in ("फवारणी", "औषध", "दवा", "spray", "कीटकनाशक")) else "labor" if any(k in low for k in ("मजुरी", "मजदूरी", "labor")) else "seed" if any(k in low for k in ("बियाणे", "बीज", "seed")) else "other"
+        has_dawa = bool(re.search(r"(?<![\u0900-\u097F])दवा(?![\u0900-\u097F])", low))
+        cat = (
+            "harvest"
+            if is_sale or any(k in low for k in ("काढणी", "तोडणी", "कटाई", "harvest"))
+            else "fertilizer"
+            if any(k in low for k in ("खत", "खाद", "युरिया", "यूरिया", "urea", "npk")) or bool(re.search(r"\bdap\b", low))
+            else "pesticide"
+            if has_dawa or any(k in low for k in ("फवारणी", "औषध", "दवाई", "spray", "कीटकनाशक", "pesticide"))
+            else "irrigation"
+            if any(k in low for k in ("पाणी", "सिंचन", "ठिबक", "सिंचाई", "irrigation", "drip"))
+            else "seed"
+            if any(k in low for k in ("बियाणे", "बीज", "seed"))
+            else "labor"
+        )
         item_label = msg[:60]
         reply = (
             f"शेती नोंदवहीत ₹{int(amount):,} नोंदवले आहेत."
@@ -464,7 +544,9 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
             trust=TrustMetadata(data_used=["intent=read_hero"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
         )
 
-    # 4. Direct tab navigation commands
+    # 4. Extract crop/district/qtl BEFORE generic tab navigation so mandi filter commands win over navigate_tab
+    target_crop, target_dist, target_qtl, explicit_crop, explicit_dist = _extract_mandi_targets(low, payload)
+
     nav_tab: str | None = None
     if any(k in low for k in ("उघड", "दाखव", "जा", "खोल", "दिखाओ", "open", "show", "go to")):
         if any(k in low for k in ("स्कॅनर", "रोग तपास", "रोग स्कैन", "scanner", "फोटो तपास")):
@@ -480,7 +562,8 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
         elif any(k in low for k in ("आज", "मुख्य पान", "today", "home")):
             nav_tab = "overview"
 
-    if nav_tab:
+    has_mandi_filter = explicit_crop is not None or explicit_dist is not None or target_qtl is not None
+    if nav_tab and not (nav_tab == "mandi" and has_mandi_filter):
         tab_names = {
             "overview": {"mr": "आजचे पान", "hi": "आज का पेज", "en": "Today's Dashboard"},
             "disease": {"mr": "रोग स्कॅनर", "hi": "रोग स्कैनर", "en": "Disease Scanner"},
@@ -508,35 +591,25 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
             trust=TrustMetadata(data_used=[f"tab={nav_tab}"], source="KrishiWindow Voice Action Router", freshness=now_iso, confidence="high"),
         )
 
-    # 5. Detect crop/district overrides for Mandi queries
-    target_crop: CropId = (
-        "cotton" if any(k in low for k in ("कापूस", "कपास", "cotton"))
-        else "banana" if any(k in low for k in ("केळी", "केला", "banana"))
-        else "onion" if any(k in low for k in ("कांदा", "प्याज", "onion"))
-        else payload.crop_id
-    )
-    target_dist: DistrictId = (
-        "dhule" if any(k in low for k in ("धुळे", "धुले", "dhule"))
-        else "jalgaon" if any(k in low for k in ("जळगाव", "जलगांव", "jalgaon"))
-        else "nashik" if any(k in low for k in ("नाशिक", "नासिक", "nashik"))
-        else payload.district
-    )
-    qtl_match = re.search(r"(\d+)\s*(?:क्विंटल|qtl|quintal)", low)
-    target_qtl = int(qtl_match.group(1)) if qtl_match else None
-
-    base_reply = await build_whatsapp_reply(
-        from_number="in-app-voice",
+    # 5. Grounded Advisory & Mandi Filter
+    base_reply = await _build_advisory_reply(
         district=target_dist,
         crop_id=target_crop,
         lang=lang,
         message_text=msg,
         latitude=payload.latitude if target_dist == payload.district else None,
         longitude=payload.longitude if target_dist == payload.district else None,
+        quantity_qtl=float(target_qtl or 10.0),
     )
 
     action: str = "none"
     action_params: dict[str, Any] = {}
-    if base_reply.intent == "mandi" and (target_crop != payload.crop_id or target_dist != payload.district or target_qtl):
+    if base_reply.intent == "mandi" and (
+        target_crop != payload.crop_id
+        or target_dist != payload.district
+        or target_qtl is not None
+        or (nav_tab == "mandi" and has_mandi_filter)
+    ):
         action = "set_mandi_filter"
         action_params = {"crop_id": target_crop, "district": target_dist}
         if target_qtl:
@@ -547,12 +620,16 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not skip_llm and base_reply.intent in _ADVISORY_INTENTS and gemini_key:
         try:
+            target_crop_cfg = load_crop(target_crop)
             prompt = _build_gemini_prompt(
                 payload,
                 lang,
-                crop_cfg["names"]["en"],
-                kvk_line,
+                target_crop_cfg["names"]["en"],
+                base_reply.kvk_contact,
                 verified_data=base_reply.reply_text,
+                target_crop=target_crop,
+                target_dist=target_dist,
+                intent=base_reply.intent,
             )
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
             async with httpx.AsyncClient(timeout=8.0) as client:
@@ -572,7 +649,7 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
             pass
 
     return ChatTurnResponse(
-        intent=base_reply.intent,
+        intent=base_reply.intent,  # type: ignore[arg-type]
         reply_text=reply_text,
         action=action,  # type: ignore[arg-type]
         action_params=action_params,
@@ -589,7 +666,9 @@ def _sse_event(event: str, data: dict[str, object]) -> str:
 
 async def stream_chat_turn(payload: ChatTurnRequest) -> AsyncIterator[str]:
     """Stream real-time chat actions, text deltas, and completion metadata via SSE."""
-    effective_lang = _resolve_reply_lang(payload.message_text.strip(), payload.lang)
+    msg = payload.message_text.strip()
+    effective_lang = _resolve_reply_lang(msg, payload.lang)
+    target_crop, target_dist, _, _, _ = _extract_mandi_targets(msg.lower(), payload)
     base = await build_chat_turn(payload, skip_llm=True)
     yield _sse_event("action", {"action": base.action, "action_params": base.action_params})
 
@@ -597,13 +676,16 @@ async def stream_chat_turn(payload: ChatTurnRequest) -> AsyncIterator[str]:
     streamed_any = False
     if base.intent in _ADVISORY_INTENTS and gemini_key:
         try:
-            crop_cfg = load_crop(payload.crop_id)
+            target_crop_cfg = load_crop(target_crop)
             prompt = _build_gemini_prompt(
                 payload,
                 effective_lang,
-                crop_cfg["names"]["en"],
+                target_crop_cfg["names"]["en"],
                 base.kvk_contact,
                 verified_data=base.reply_text,
+                target_crop=target_crop,
+                target_dist=target_dist,
+                intent=base.intent,
             )
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key={gemini_key}"
             async with httpx.AsyncClient(timeout=15.0) as client:
