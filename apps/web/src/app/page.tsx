@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, Wifi, WifiOff } from "lucide-react";
+import { Loader2, LogIn, LogOut, Wifi, WifiOff } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { FarmDashboard } from "@/components/FarmDashboard";
 import { FarmOnboarding } from "@/components/FarmOnboarding";
 import { fetchWithRetry } from "@/lib/network";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { FarmContextResponse, FarmOnboardingInput, Lang } from "@/lib/types";
 
 const HEADER_TEXT: Record<Lang, { title: string; subtitle: string; online: string; offline: string }> = {
@@ -21,6 +22,7 @@ const STORAGE_CONTEXT_KEY = "kw2_farm_context";
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function HomePage() {
+  const router = useRouter();
   const [lang, setLang] = useState<Lang>("mr");
   const [savedInput, setSavedInput] = useState<FarmOnboardingInput | null>(null);
   const [context, setContext] = useState<FarmContextResponse | null>(null);
@@ -29,16 +31,40 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
 
   useEffect(() => {
     const supabase = getSupabase();
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    if (!supabase) {
+      setAuthChecked(true);
+      return;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      const sessionUser = data.session?.user ?? null;
+      if (!sessionUser) {
+        router.replace("/auth");
+        return;
+      }
+      setUser(sessionUser);
+      setAuthChecked(true);
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      const sessionUser = session?.user ?? null;
+      setUser(sessionUser);
+      if (!sessionUser) {
+        router.replace("/auth");
+      } else {
+        setAuthChecked(true);
+      }
     });
     return () => sub.subscription.unsubscribe();
-  }, []);
+  }, [router]);
+
+  const handleLogout = async () => {
+    await getSupabase()?.auth.signOut();
+    setUser(null);
+    router.replace("/auth");
+  };
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -119,6 +145,17 @@ export default function HomePage() {
     }
   };
 
+  if (!authChecked) {
+    return (
+      <main className="min-h-screen bg-[#F7F4EC] text-[#1F2414] flex items-center justify-center px-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#495238]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#556B2F]" />
+          <span>{HEADER_TEXT[lang].title}</span>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#F7F4EC] text-[#1F2414] px-4 py-4 sm:px-6 lg:px-8">
       <header className="mx-auto max-w-5xl mb-5 pb-3 border-b border-[#C9C4B0] flex flex-wrap items-center justify-between gap-3">
@@ -141,14 +178,12 @@ export default function HomePage() {
           {user ? (
             <button
               type="button"
-              onClick={() => void getSupabase()?.auth.signOut()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#C9C4B0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F2414] hover:bg-[#F1EDE1]"
+              onClick={() => void handleLogout()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C65D36]/30 bg-[#FCE8E0] px-3 py-1.5 text-xs font-bold text-[#6D2812] hover:bg-[#FCE8E0]/80 active:scale-95 transition"
               title={user.email ?? undefined}
             >
-              <LogOut className="h-3.5 w-3.5 text-[#556B2F]" />
-              <span className="hidden sm:inline max-w-[110px] truncate">
-                {String(user.user_metadata?.full_name || user.email?.split("@")[0] || "Account")}
-              </span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{lang === "mr" ? "लॉगआउट" : lang === "hi" ? "लॉगआउट" : "Logout"}</span>
             </button>
           ) : (
             <Link
