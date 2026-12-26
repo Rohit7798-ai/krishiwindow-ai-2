@@ -67,6 +67,7 @@ async def mandi_advisor(
     lon: Optional[float] = Query(default=None, ge=-180, le=180),
     month: Optional[int] = Query(default=None, ge=1, le=12),
     quantity_qtl: float = Query(default=10.0, gt=0, le=10000),
+    force_refresh: bool = Query(default=False),
 ) -> MandiAdvisorResponse:
     try:
         crop_cfg = load_crop(crop_id)
@@ -82,6 +83,7 @@ async def mandi_advisor(
         lon=lon,
         month=month,
         quantity_qtl=quantity_qtl,
+        force_refresh=force_refresh,
     )
 
 

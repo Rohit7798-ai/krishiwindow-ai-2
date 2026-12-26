@@ -29,6 +29,123 @@ from app.schemas.phase2 import (
 )
 
 _firecrawl_cache = TTLCache()
+_firecrawl_range_cache = TTLCache()
+_data_gov_cache = TTLCache()
+
+_DATA_GOV_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"
+_DATA_GOV_COMMODITIES: dict[str, str] = {
+    "cotton": "Cotton",
+    "banana": "Banana",
+    "onion": "Onion",
+}
+_SUPPORTED_DISTRICTS: set[str] = {"dhule", "jalgaon", "nashik"}
+
+
+def _normalize_mandi_key(name: str) -> str:
+    cleaned = re.sub(r"\([^)]*\)", "", name.lower())
+    cleaned = re.sub(r"\b(?:apmc|banana\s+market)\b", "", cleaned)
+    cleaned = cleaned.replace("nasik", "nashik")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _parse_data_gov_records(
+    raw_records: list[dict[str, Any]],
+    crop_id: CropId,
+) -> list[dict[str, Any]]:
+    """Sanitize and deduplicate data.gov.in Agmarknet records for supported districts."""
+    by_market: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in raw_records:
+        if not isinstance(rec, dict):
+            continue
+        dist_raw = str(rec.get("district") or "").strip().lower()
+        if dist_raw not in _SUPPORTED_DISTRICTS:
+            continue
+        market = str(rec.get("market") or "").strip()
+        if not market:
+            continue
+        try:
+            modal = float(str(rec.get("modal_price") or "").replace(",", ""))
+        except ValueError:
+            continue
+        ok_modal, _ = validate_price_per_qtl(crop_id, modal)
+        if not ok_modal:
+            continue
+
+        min_p: Optional[float] = None
+        max_p: Optional[float] = None
+        try:
+            cand_min = float(str(rec.get("min_price") or "").replace(",", ""))
+            cand_max = float(str(rec.get("max_price") or "").replace(",", ""))
+            ok_min, _ = validate_price_per_qtl(crop_id, cand_min)
+            ok_max, _ = validate_price_per_qtl(crop_id, cand_max)
+            if ok_min and ok_max and cand_min <= cand_max:
+                min_p, max_p = round(cand_min, 2), round(cand_max, 2)
+        except ValueError:
+            pass
+
+        variety = str(rec.get("variety") or "").strip() or None
+        arrival_date = str(rec.get("arrival_date") or "").strip() or None
+        key = (_normalize_mandi_key(market), dist_raw)
+        existing = by_market.get(key)
+        if existing is not None:
+            # Prefer higher modal price when multiple varieties/lots exist on the same date.
+            if (arrival_date or "") < (existing.get("arrival_date") or ""):
+                continue
+            if (arrival_date or "") == (existing.get("arrival_date") or "") and modal <= existing["modal_price"]:
+                continue
+
+        by_market[key] = {
+            "market": market,
+            "district": dist_raw,
+            "modal_price": round(modal, 2),
+            "min_price": min_p,
+            "max_price": max_p,
+            "variety": variety,
+            "arrival_date": arrival_date,
+        }
+    return list(by_market.values())
+
+
+async def _fetch_data_gov_mandi_prices(crop_id: CropId) -> list[dict[str, Any]]:
+    api_key = os.getenv("DATA_GOV_API_KEY", "").strip()
+    if not api_key:
+        return []
+
+    cache_key = f"datagov:mandi:{crop_id}"
+    cached = _data_gov_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    commodity = _DATA_GOV_COMMODITIES.get(crop_id, crop_id.title())
+    url = f"https://api.data.gov.in/resource/{_DATA_GOV_RESOURCE_ID}"
+    params = {
+        "api-key": api_key,
+        "format": "json",
+        "limit": 200,
+        "filters[state.keyword]": "Maharashtra",
+        "filters[commodity]": commodity,
+    }
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=25.0, headers=headers) as client:
+            resp = await client.get(url, params=params)
+            resp.raise_for_status()
+            payload = resp.json()
+        raw_records = payload.get("records", [])
+        if not isinstance(raw_records, list):
+            return []
+        parsed = _parse_data_gov_records(raw_records, crop_id)
+        if parsed:
+            _data_gov_cache.set(cache_key, parsed, ttl_seconds=3600)
+        return parsed
+    except Exception:
+        return []
 
 MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _STOPWORDS = {
@@ -427,6 +544,39 @@ def _extract_mandi_prices_from_text(
     return extracted
 
 
+def _extract_mandi_ranges_from_text(
+    text: str,
+    mandi_names: list[str],
+    crop_id: CropId,
+) -> dict[str, tuple[float, float]]:
+    """Extract and sanity-check min/max quintal prices mentioned near each mandi name."""
+    ranges: dict[str, tuple[float, float]] = {}
+    if not text:
+        return ranges
+
+    min_pattern = re.compile(r"min(?:imum)?(?:\s+price)?[:\s\-₹rs\.]*([0-9][0-9,]{2,5}(?:\.[0-9]+)?)", re.IGNORECASE)
+    max_pattern = re.compile(r"max(?:imum)?(?:\s+price)?[:\s\-₹rs\.]*([0-9][0-9,]{2,5}(?:\.[0-9]+)?)", re.IGNORECASE)
+    for full_name in mandi_names:
+        short_key = full_name.replace(" APMC", "").replace(" Banana Market", "").strip()
+        for m_match in re.finditer(re.escape(short_key), text, re.IGNORECASE):
+            window = text[m_match.start() : min(len(text), m_match.end() + 240)].split("\n")[0]
+            min_m = min_pattern.search(window)
+            max_m = max_pattern.search(window)
+            if not (min_m and max_m):
+                continue
+            try:
+                min_v = float(min_m.group(1).replace(",", ""))
+                max_v = float(max_m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            ok_min, _ = validate_price_per_qtl(crop_id, min_v)
+            ok_max, _ = validate_price_per_qtl(crop_id, max_v)
+            if ok_min and ok_max and min_v <= max_v:
+                ranges[full_name] = (round(min_v, 2), round(max_v, 2))
+                break
+    return ranges
+
+
 async def _fetch_firecrawl_mandi_prices(
     crop_cfg: dict[str, Any],
     crop_id: CropId,
@@ -487,10 +637,13 @@ async def _fetch_firecrawl_mandi_prices(
                 )
             )
 
-        overrides = _extract_mandi_prices_from_text("\n".join(combined_chunks), mandi_names, crop_id)
+        joined_text = "\n".join(combined_chunks)
+        overrides = _extract_mandi_prices_from_text(joined_text, mandi_names, crop_id)
+        ranges = _extract_mandi_ranges_from_text(joined_text, mandi_names, crop_id)
         is_live = bool(overrides)
         result = (overrides, is_live, source_urls[:3])
         _firecrawl_cache.set(cache_key, result, ttl_seconds=3600)
+        _firecrawl_range_cache.set(cache_key, ranges, ttl_seconds=3600)
         return result
     except Exception:
         return {}, False, []
@@ -507,6 +660,8 @@ def build_mandi_advisor(
     month: Optional[int] = None,
     quantity_qtl: float = 10.0,
     live_prices: Optional[dict[str, float]] = None,
+    live_ranges: Optional[dict[str, tuple[float, float]]] = None,
+    data_gov_records: Optional[list[dict[str, Any]]] = None,
     firecrawl_live: bool = False,
     live_sources: Optional[list[str]] = None,
 ) -> MandiAdvisorResponse:
@@ -515,17 +670,48 @@ def build_mandi_advisor(
     )
     current_prices: dict[str, float] = mandi_history_cfg["current_mandi_prices"][crop_id]
     live_map = live_prices or {}
+    ranges_map = live_ranges or {}
+    gov_by_key = {
+        (_normalize_mandi_key(r["market"]), r["district"]): r
+        for r in (data_gov_records or [])
+    }
+    matched_gov_keys: set[tuple[str, str]] = set()
     mandi_items: list[MandiAdvisorItem] = []
+
+    curr_month = month or datetime.now(timezone.utc).month
+    monthly_raw: list[float] = [
+        float(v) for v in mandi_history_cfg["monthly_averages"][crop_id][district]
+    ]
+    curr_avg = monthly_raw[curr_month - 1]
 
     for m in crop_cfg.get("mandis", []):
         dist_km = round(_haversine_km(farm_lat, farm_lon, float(m["latitude"]), float(m["longitude"])), 1)
         transport = max(40.0, round(dist_km * 2.5, 2))
-        if m["name"] in live_map:
+        m_key = (_normalize_mandi_key(m["name"]), m["district"])
+        gov_rec = gov_by_key.get(m_key)
+        min_p: Optional[float] = None
+        max_p: Optional[float] = None
+        variety: Optional[str] = None
+        arrival_date: Optional[str] = None
+        if gov_rec is not None:
+            matched_gov_keys.add(m_key)
+            modal = float(gov_rec["modal_price"])
+            min_p = gov_rec.get("min_price")
+            max_p = gov_rec.get("max_price")
+            variety = gov_rec.get("variety")
+            arrival_date = gov_rec.get("arrival_date")
+            p_source = "data_gov_live"
+        elif m["name"] in live_map:
             modal = float(live_map[m["name"]])
             p_source = "firecrawl_live"
+            if m["name"] in ranges_map:
+                min_p, max_p = ranges_map[m["name"]]
         else:
             modal = float(current_prices.get(m["name"], 2000.0))
             p_source = "reference_baseline"
+            if m["name"] in ranges_map:
+                min_p, max_p = ranges_map[m["name"]]
+        vs_seasonal_pct = round(((modal - curr_avg) / curr_avg) * 100.0, 1) if curr_avg > 0 else None
         net_price = round(modal - transport, 2)
         mandi_items.append(
             MandiAdvisorItem(
@@ -537,22 +723,63 @@ def build_mandi_advisor(
                 net_price_per_qtl_inr=net_price,
                 est_net_revenue_inr=round(net_price * quantity_qtl, 2),
                 price_source=p_source,  # type: ignore[arg-type]
+                variety=variety,
+                arrival_date=arrival_date,
+                min_price_per_qtl_inr=min_p,
+                max_price_per_qtl_inr=max_p,
+                vs_seasonal_avg_pct=vs_seasonal_pct,
             )
+        )
+
+    # Include any extra reporting APMCs from data.gov.in in supported districts.
+    for g_key, g_rec in gov_by_key.items():
+        if g_key in matched_gov_keys:
+            continue
+        g_dist = g_rec["district"]
+        d_lat, d_lon = _district_fallback_coords(districts_cfg, g_dist)
+        dist_km = round(_haversine_km(farm_lat, farm_lon, d_lat, d_lon), 1)
+        transport = max(40.0, round(dist_km * 2.5, 2))
+        modal = float(g_rec["modal_price"])
+        net_price = round(modal - transport, 2)
+        vs_seasonal_pct = round(((modal - curr_avg) / curr_avg) * 100.0, 1) if curr_avg > 0 else None
+        mandi_items.append(
+            MandiAdvisorItem(
+                name=f"{g_rec['market']} APMC" if "apmc" not in g_rec["market"].lower() and "market" not in g_rec["market"].lower() else g_rec["market"],
+                district=g_dist,  # type: ignore[arg-type]
+                distance_km=dist_km,
+                modal_price_per_qtl_inr=round(modal, 2),
+                transport_cost_per_qtl_inr=transport,
+                net_price_per_qtl_inr=net_price,
+                est_net_revenue_inr=round(net_price * quantity_qtl, 2),
+                price_source="data_gov_live",
+                variety=g_rec.get("variety"),
+                arrival_date=g_rec.get("arrival_date"),
+                min_price_per_qtl_inr=g_rec.get("min_price"),
+                max_price_per_qtl_inr=g_rec.get("max_price"),
+                vs_seasonal_avg_pct=vs_seasonal_pct,
+            )
+        )
+
+    # Home mandi baseline: nearest mandi in the farmer's district, or nearest overall if none in district.
+    same_district = [m for m in mandi_items if m.district == district]
+    home_mandi = min(same_district or mandi_items, key=lambda x: x.distance_km)
+    for item in mandi_items:
+        diff = round(item.modal_price_per_qtl_inr - home_mandi.modal_price_per_qtl_inr, 2)
+        item.diff_vs_home_inr = diff
+        item.diff_vs_home_pct = (
+            round((diff / home_mandi.modal_price_per_qtl_inr) * 100.0, 1)
+            if home_mandi.modal_price_per_qtl_inr > 0
+            else 0.0
         )
 
     mandi_items.sort(key=lambda x: x.net_price_per_qtl_inr, reverse=True)
     best_mandi = mandi_items[0]
+    best_modal_mandi = max(mandi_items, key=lambda x: x.modal_price_per_qtl_inr)
 
-    curr_month = month or datetime.now(timezone.utc).month
-    monthly_raw: list[float] = [
-        float(v) for v in mandi_history_cfg["monthly_averages"][crop_id][district]
-    ]
     monthly_averages = [
         MonthlyPriceAverage(month=idx + 1, month_label=MONTH_LABELS[idx], avg_modal_price_inr=val)
         for idx, val in enumerate(monthly_raw)
     ]
-
-    curr_avg = monthly_raw[curr_month - 1]
     next_month_idx = curr_month % 12
     next_avg = monthly_raw[next_month_idx]
     peak_val = max(monthly_raw)
@@ -592,9 +819,12 @@ def build_mandi_advisor(
             f"is favorable versus next month's seasonal average (₹{next_avg:.0f}/qtl, {pct_change:+.1f}%)."
         )
 
+    effective_data_gov_live = any(m.price_source == "data_gov_live" for m in mandi_items)
     effective_firecrawl_live = bool(firecrawl_live and best_mandi.price_source == "firecrawl_live")
     source_label = "APMC Reference Directory + Agmarknet/MSAMB 5-Year Seasonal Averages"
-    if effective_firecrawl_live:
+    if effective_data_gov_live:
+        source_label = "data.gov.in Agmarknet Live API + 5-Year Seasonal Averages"
+    elif effective_firecrawl_live:
         source_label = "Firecrawl v2 Live Mandi Scrape + 5-Year Seasonal Averages"
 
     return MandiAdvisorResponse(
@@ -602,7 +832,10 @@ def build_mandi_advisor(
         district=district,
         quantity_qtl=quantity_qtl,
         firecrawl_live=effective_firecrawl_live,
+        data_gov_live=effective_data_gov_live,
         best_mandi=best_mandi,
+        best_modal_mandi=best_modal_mandi,
+        home_mandi_name=home_mandi.name,
         mandis=mandi_items,
         sell_or_store=SellOrStoreAdvice(
             recommendation=rec,  # type: ignore[arg-type]
@@ -622,6 +855,7 @@ def build_mandi_advisor(
                 f"district={district}",
                 f"coords=({round(farm_lat, 4)}, {round(farm_lon, 4)})",
                 f"month={curr_month}",
+                f"data_gov_live={effective_data_gov_live}",
                 f"firecrawl_live={effective_firecrawl_live}",
             ],
             source=source_label,
@@ -642,8 +876,20 @@ async def get_live_mandi_advisor(
     lon: Optional[float] = None,
     month: Optional[int] = None,
     quantity_qtl: float = 10.0,
+    force_refresh: bool = False,
 ) -> MandiAdvisorResponse:
-    live_prices, is_live, sources = await _fetch_firecrawl_mandi_prices(crop_cfg, crop_id, district)
+    if force_refresh:
+        _data_gov_cache._store.pop(f"datagov:mandi:{crop_id}", None)
+        _firecrawl_cache._store.pop(f"firecrawl:mandi:{crop_id}:{district}", None)
+        _firecrawl_range_cache._store.pop(f"firecrawl:mandi:{crop_id}:{district}", None)
+    data_gov_records = await _fetch_data_gov_mandi_prices(crop_id)
+    live_prices: dict[str, float] = {}
+    live_ranges: Optional[dict[str, tuple[float, float]]] = None
+    is_live = False
+    sources: list[str] = []
+    if not data_gov_records:
+        live_prices, is_live, sources = await _fetch_firecrawl_mandi_prices(crop_cfg, crop_id, district)
+        live_ranges = _firecrawl_range_cache.get(f"firecrawl:mandi:{crop_id}:{district}")
     return build_mandi_advisor(
         crop_cfg=crop_cfg,
         districts_cfg=districts_cfg,
@@ -655,6 +901,8 @@ async def get_live_mandi_advisor(
         month=month,
         quantity_qtl=quantity_qtl,
         live_prices=live_prices,
+        live_ranges=live_ranges,
+        data_gov_records=data_gov_records,
         firecrawl_live=is_live,
         live_sources=sources,
     )

@@ -103,7 +103,9 @@ def test_mandi_advisor_best_mandi_and_sell_or_store(monkeypatch):
     from app.engines import phase2 as phase2_eng
 
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
     phase2_eng._firecrawl_cache._store.clear()
+    phase2_eng._data_gov_cache._store.clear()
 
     # Lasalgaon coordinates (Niphad, Nashik) during July (month=7) when onion prices rise toward Oct
     resp = client.get(
@@ -225,6 +227,130 @@ def test_firecrawl_excludes_social_and_pib_domains(monkeypatch):
     assert is_live is True
     assert overrides == {"Lasalgaon APMC": 2350.0}
     assert urls == ["https://agmarknet.gov.in/onion"]
+
+
+def test_mandi_comparison_ranges_and_home_diff():
+    from app.core.loader import load_crop, load_districts, load_mandi_history
+    from app.engines.phase2 import _extract_mandi_ranges_from_text, build_mandi_advisor
+
+    sample_md = """
+    Lasalgaon APMC Onion Min: ₹1,850 Max: ₹2,350 Modal: ₹2,150.
+    Nashik APMC Onion Min: ₹2,500 Max: ₹1,900 Modal: ₹2,040.
+    """
+    ranges = _extract_mandi_ranges_from_text(
+        sample_md,
+        ["Lasalgaon APMC", "Pimpalgaon Baswant APMC", "Nashik APMC"],
+        "onion",
+    )
+    assert ranges == {"Lasalgaon APMC": (1850.0, 2350.0)}
+
+    advisor = build_mandi_advisor(
+        crop_cfg=load_crop("onion"),
+        districts_cfg=load_districts(),
+        mandi_history_cfg=load_mandi_history(),
+        crop_id="onion",
+        district="nashik",
+        lat=19.9975,
+        lon=73.7898,
+        month=7,
+        live_prices={"Lasalgaon APMC": 2400.0},
+        live_ranges=ranges,
+        firecrawl_live=True,
+    )
+    assert advisor.home_mandi_name == "Nashik APMC"
+    assert advisor.best_modal_mandi is not None
+    assert advisor.best_modal_mandi.name == "Lasalgaon APMC"
+    assert advisor.best_modal_mandi.min_price_per_qtl_inr == 1850.0
+    assert advisor.best_modal_mandi.max_price_per_qtl_inr == 2350.0
+    assert advisor.best_modal_mandi.diff_vs_home_inr == 360.0
+    assert advisor.best_modal_mandi.diff_vs_home_pct == 17.6
+    assert advisor.best_modal_mandi.vs_seasonal_avg_pct is not None
+
+
+def test_data_gov_mandi_prices_override_and_extra_markets():
+    from app.core.loader import load_crop, load_districts, load_mandi_history
+    from app.engines.phase2 import _parse_data_gov_records, build_mandi_advisor
+
+    raw_records = [
+        # Valid record overriding Lasalgaon APMC
+        {
+            "state": "Maharashtra",
+            "district": "Nashik",
+            "market": "Lasalgaon",
+            "commodity": "Onion",
+            "variety": "Red",
+            "arrival_date": "26/12/2026",
+            "min_price": "1900",
+            "max_price": "2450",
+            "modal_price": "2250",
+        },
+        # Duplicate market with lower modal on same date (should be skipped)
+        {
+            "state": "Maharashtra",
+            "district": "Nashik",
+            "market": "Lasalgaon",
+            "commodity": "Onion",
+            "variety": "Pole",
+            "arrival_date": "26/12/2026",
+            "min_price": "1700",
+            "max_price": "2100",
+            "modal_price": "1950",
+        },
+        # Extra reporting APMC in supported district
+        {
+            "state": "Maharashtra",
+            "district": "Nashik",
+            "market": "Malegaon",
+            "commodity": "Onion",
+            "variety": "Local",
+            "arrival_date": "26/12/2026",
+            "min_price": "1800",
+            "max_price": "2380",
+            "modal_price": "2300",
+        },
+        # Unsupported district (should be filtered out)
+        {
+            "state": "Maharashtra",
+            "district": "Pune",
+            "market": "Pune",
+            "commodity": "Onion",
+            "modal_price": "2500",
+        },
+        # Outlier modal price (should be rejected)
+        {
+            "state": "Maharashtra",
+            "district": "Dhule",
+            "market": "Dhule",
+            "commodity": "Onion",
+            "modal_price": "999999",
+        },
+    ]
+
+    parsed = _parse_data_gov_records(raw_records, "onion")
+    assert len(parsed) == 2
+
+    advisor = build_mandi_advisor(
+        crop_cfg=load_crop("onion"),
+        districts_cfg=load_districts(),
+        mandi_history_cfg=load_mandi_history(),
+        crop_id="onion",
+        district="nashik",
+        lat=19.9975,
+        lon=73.7898,
+        month=7,
+        data_gov_records=parsed,
+    )
+    assert advisor.data_gov_live is True
+    assert advisor.best_modal_mandi is not None
+    assert advisor.best_modal_mandi.name == "Malegaon APMC"
+    assert advisor.best_modal_mandi.price_source == "data_gov_live"
+    assert advisor.best_modal_mandi.variety == "Local"
+    assert advisor.best_modal_mandi.arrival_date == "26/12/2026"
+    lasalgaon = next(m for m in advisor.mandis if m.name == "Lasalgaon APMC")
+    assert lasalgaon.modal_price_per_qtl_inr == 2250.0
+    assert lasalgaon.min_price_per_qtl_inr == 1900.0
+    assert lasalgaon.max_price_per_qtl_inr == 2450.0
+    assert "data.gov.in Agmarknet Live API" in advisor.trust.source
 
 
 def test_disease_scan_lang_passed_to_gemini_vision(monkeypatch):

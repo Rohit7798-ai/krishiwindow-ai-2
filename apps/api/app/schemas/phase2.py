@@ -94,7 +94,14 @@ class MandiAdvisorItem(BaseModel):
     transport_cost_per_qtl_inr: float
     net_price_per_qtl_inr: float
     est_net_revenue_inr: float
-    price_source: Literal["firecrawl_live", "reference_baseline"] = "reference_baseline"
+    price_source: Literal["data_gov_live", "firecrawl_live", "reference_baseline"] = "reference_baseline"
+    variety: Optional[str] = None
+    arrival_date: Optional[str] = None
+    min_price_per_qtl_inr: Optional[float] = None
+    max_price_per_qtl_inr: Optional[float] = None
+    diff_vs_home_inr: Optional[float] = None
+    diff_vs_home_pct: Optional[float] = None
+    vs_seasonal_avg_pct: Optional[float] = None
 
 
 class MonthlyPriceAverage(BaseModel):
@@ -121,7 +128,10 @@ class MandiAdvisorResponse(BaseModel):
     district: DistrictId
     quantity_qtl: float
     firecrawl_live: bool = False
+    data_gov_live: bool = False
     best_mandi: MandiAdvisorItem
+    best_modal_mandi: Optional[MandiAdvisorItem] = None
+    home_mandi_name: Optional[str] = None
     mandis: list[MandiAdvisorItem]
     sell_or_store: SellOrStoreAdvice
     trust: TrustMetadata
