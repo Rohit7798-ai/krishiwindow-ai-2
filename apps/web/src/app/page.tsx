@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Wifi, WifiOff } from "lucide-react";
+import { LogIn, LogOut, Wifi, WifiOff } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
 import { FarmDashboard } from "@/components/FarmDashboard";
 import { FarmOnboarding } from "@/components/FarmOnboarding";
 import { fetchWithRetry } from "@/lib/network";
+import { getSupabase } from "@/lib/supabase";
 import type { FarmContextResponse, FarmOnboardingInput, Lang } from "@/lib/types";
 
 const HEADER_TEXT: Record<Lang, { title: string; subtitle: string; online: string; offline: string }> = {
@@ -25,6 +28,17 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -124,6 +138,27 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-2">
+          {user ? (
+            <button
+              type="button"
+              onClick={() => void getSupabase()?.auth.signOut()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C9C4B0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F2414] hover:bg-[#F1EDE1]"
+              title={user.email ?? undefined}
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#556B2F]" />
+              <span className="hidden sm:inline max-w-[110px] truncate">
+                {String(user.user_metadata?.full_name || user.email?.split("@")[0] || "Account")}
+              </span>
+            </button>
+          ) : (
+            <Link
+              href="/auth"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C9C4B0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F2414] hover:bg-[#F1EDE1]"
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#556B2F]" />
+              <span>{lang === "mr" ? "लॉगिन" : lang === "hi" ? "लॉगिन" : "Login"}</span>
+            </Link>
+          )}
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs font-medium tabular-nums ${
               offline

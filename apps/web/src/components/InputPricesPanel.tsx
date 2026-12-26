@@ -2,15 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
   Clock,
+  Droplets,
   FlaskConical,
   Loader2,
   MapPin,
   Phone,
   ShieldCheck,
+  Store,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { FERTILIZER_GUIDE, type GuideCategory } from "@/lib/fertilizerGuide";
 import { localizeInputCategory, localizeInputProduct, localizeInputUnit, localizeTalukaName } from "@/lib/i18n";
 import type { FarmContextResponse, InputCategory, InputPricesResponse, Lang } from "@/lib/types";
 import { fetchWithRetry, readOfflineCache, writeOfflineCache } from "@/lib/network";
@@ -117,6 +123,62 @@ const TTS_LOCALE: Record<Lang, string> = {
   en: "en-IN",
 };
 
+const GUIDE_CATEGORY_LABELS: { id: GuideCategory | "all"; labels: Record<Lang, string> }[] = [
+  ...CATEGORY_LABELS,
+  { id: "subsidized", labels: { en: "Subsidized (MRP)", mr: "अनुदानित (MRP)", hi: "सब्सिडी (MRP)" } },
+];
+
+const GUIDE_LABELS: Record<Lang, Record<string, string>> = {
+  en: {
+    tabPrices: "Nearby Prices",
+    tabGuide: "Fertilizer Guide",
+    benefits: "Benefits",
+    qtyGuide: "Est. Qty",
+    qtyNote: "general guide · adjust with soil test",
+    timing: "Best Timing",
+    method: "How to Apply",
+    safety: "Safety",
+    priceComp: "Price Comparison",
+    lowest: "Lowest",
+    highest: "Highest",
+    savePrefix: "Save",
+    forYourFarm: "for your farm",
+    shops: "shops",
+  },
+  mr: {
+    tabPrices: "जवळचे दर",
+    tabGuide: "खत मार्गदर्शक",
+    benefits: "फायदे",
+    qtyGuide: "अंदाजे प्रमाण",
+    qtyNote: "सामान्य अंदाज · माती परीक्षणानुसार बदला",
+    timing: "योग्य वेळ",
+    method: "वापरण्याची पद्धत",
+    safety: "सुरक्षितता",
+    priceComp: "दर तुलना",
+    lowest: "किमान",
+    highest: "कमाल",
+    savePrefix: "बचत",
+    forYourFarm: "तुमच्या शेतासाठी",
+    shops: "दुकाने",
+  },
+  hi: {
+    tabPrices: "नज़दीकी दाम",
+    tabGuide: "उर्वरक गाइड",
+    benefits: "लाभ",
+    qtyGuide: "अनुमानित मात्रा",
+    qtyNote: "सामान्य गाइड · मिट्टी जांच के अनुसार बदलें",
+    timing: "सही समय",
+    method: "उपयोग विधि",
+    safety: "सावधानी",
+    priceComp: "दाम तुलना",
+    lowest: "सबसे कम",
+    highest: "सबसे अधिक",
+    savePrefix: "बचत",
+    forYourFarm: "आपके खेत के लिए",
+    shops: "दुकानें",
+  },
+};
+
 interface Props {
   lang: Lang;
   farm: FarmContextResponse;
@@ -124,7 +186,10 @@ interface Props {
 
 export function InputPricesPanel({ lang, farm }: Props) {
   const t = LABELS[lang];
+  const gt = GUIDE_LABELS[lang];
+  const [viewMode, setViewMode] = useState<"prices" | "guide">("guide");
   const [category, setCategory] = useState<InputCategory | "all">("all");
+  const [guideCategory, setGuideCategory] = useState<GuideCategory | "all">("all");
   const [data, setData] = useState<InputPricesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -306,39 +371,175 @@ export function InputPricesPanel({ lang, farm }: Props) {
         </article>
       </section>
 
-      {/* Category Filter Pills */}
-      <div className="flex flex-wrap gap-2">
-        {CATEGORY_LABELS.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setCategory(cat.id)}
-            className={`min-h-[40px] rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              category === cat.id
-                ? "border-[#556B2F] bg-[#556B2F] text-white"
-                : "border-[#C9C4B0] bg-white text-[#1F2414] hover:bg-[#F1EDE1]"
-            }`}
-          >
-            {cat.labels[lang]}
-          </button>
-        ))}
+      {/* View Switcher: Fertilizer Guide vs Nearby Prices */}
+      <div className="inline-flex rounded-full border border-[#C9C4B0] bg-[#F1EDE1] p-1 gap-1">
+        <button
+          type="button"
+          onClick={() => setViewMode("guide")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+            viewMode === "guide" ? "bg-[#556B2F] text-white" : "text-[#495238] hover:text-[#1F2414]"
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          {gt.tabGuide}
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode("prices")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+            viewMode === "prices" ? "bg-[#556B2F] text-white" : "text-[#495238] hover:text-[#1F2414]"
+          }`}
+        >
+          <Store className="h-3.5 w-3.5" />
+          {gt.tabPrices}
+        </button>
       </div>
 
-      {loading && (
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        {(viewMode === "guide" ? GUIDE_CATEGORY_LABELS : CATEGORY_LABELS).map((cat) => {
+          const active = viewMode === "guide" ? guideCategory === cat.id : category === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() =>
+                viewMode === "guide"
+                  ? setGuideCategory(cat.id as GuideCategory | "all")
+                  : setCategory(cat.id as InputCategory | "all")
+              }
+              className={`min-h-[40px] rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? "border-[#556B2F] bg-[#556B2F] text-white"
+                  : "border-[#C9C4B0] bg-white text-[#1F2414] hover:bg-[#F1EDE1]"
+              }`}
+            >
+              {cat.labels[lang]}
+            </button>
+          );
+        })}
+      </div>
+
+      {viewMode === "guide" && (
+        <section className="space-y-3">
+          {FERTILIZER_GUIDE.filter((g) => guideCategory === "all" || g.category === guideCategory).map((g) => {
+            const matches = (data?.items ?? []).filter((i) => i.product_id === g.id);
+            const sorted = [...matches].sort((a, b) => a.unit_price_inr - b.unit_price_inr);
+            const cheapest = sorted[0] ?? null;
+            const highest = sorted.length > 1 ? sorted[sorted.length - 1] : null;
+            const bagsNeeded = Math.max(1, Math.ceil(g.unitsPerAcre * farm.area.acres));
+            const savings =
+              cheapest && highest ? Math.round((highest.unit_price_inr - cheapest.unit_price_inr) * bagsNeeded) : 0;
+
+            return (
+              <article key={g.id} className="rounded-2xl border border-[#C9C4B0] bg-white p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-[#1F2414]">{g.name[lang]}</h3>
+                    <p className="text-xs text-[#495238] mt-0.5">
+                      {gt.qtyGuide} ({farm.area.acres.toFixed(1)} {t.acres}):{" "}
+                      <strong className="font-mono text-[#1F2414]">
+                        {bagsNeeded} × {g.unit[lang]}
+                      </strong>{" "}
+                      <span className="opacity-80">({gt.qtyNote})</span>
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold shrink-0 ${
+                      g.category === "subsidized"
+                        ? "bg-[#EAD9B5] text-[#495238]"
+                        : "bg-[#E2EFE9] text-[#1E3F31]"
+                    }`}
+                  >
+                    {GUIDE_CATEGORY_LABELS.find((c) => c.id === g.category)?.labels[lang] ?? g.category}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl bg-[#F1EDE1]/80 p-3 flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-[#477A65] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-[#1F2414]">{gt.benefits}: </span>
+                      <span className="text-[#495238]">{g.benefits[lang]}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#F1EDE1]/80 p-3 flex items-start gap-2">
+                    <Clock className="h-4 w-4 text-[#556B2F] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-[#1F2414]">{gt.timing}: </span>
+                      <span className="text-[#495238]">{g.bestTiming[lang]}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#F1EDE1]/80 p-3 flex items-start gap-2">
+                    <Droplets className="h-4 w-4 text-[#556B2F] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-[#1F2414]">{gt.method}: </span>
+                      <span className="text-[#495238]">{g.applicationMethod[lang]}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#FCE8E0]/60 border border-[#C65D36]/20 p-3 flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-[#C65D36] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-[#6D2812]">{gt.safety}: </span>
+                      <span className="text-[#6D2812]/90">{g.safety[lang]}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {g.fixedMrpLabel ? (
+                  <div className="rounded-xl bg-[#F1EDE1] border border-[#C9C4B0] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#1F2414]">
+                    <ShieldCheck className="h-4 w-4 text-[#556B2F] shrink-0" />
+                    <span>{g.fixedMrpLabel[lang]}</span>
+                  </div>
+                ) : (
+                  cheapest && (
+                    <div className="rounded-xl bg-[#E2EFE9]/60 border border-[#477A65]/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-[#1E3F31]">
+                          {gt.priceComp} ({sorted.length} {gt.shops}): {gt.lowest} ₹
+                          {cheapest.unit_price_inr.toLocaleString("en-IN")} ({cheapest.dealer_name})
+                        </div>
+                        {highest && (
+                          <div className="text-[#495238] font-mono tabular-nums">
+                            {gt.highest}: ₹{highest.unit_price_inr.toLocaleString("en-IN")} ({highest.dealer_name})
+                          </div>
+                        )}
+                      </div>
+                      {savings > 0 && (
+                        <span className="rounded-full bg-white border border-[#477A65]/30 px-2.5 py-1 font-mono font-bold text-[#1E3F31] tabular-nums">
+                          {gt.savePrefix} ₹{savings.toLocaleString("en-IN")} {gt.forYourFarm}
+                        </span>
+                      )}
+                    </div>
+                  )
+                )}
+              </article>
+            );
+          })}
+
+          {data && (
+            <div ref={trustRef}>
+              <TrustPanel trust={data.trust} lang={lang} open={trustOpen} onOpenChange={setTrustOpen} />
+            </div>
+          )}
+        </section>
+      )}
+
+      {viewMode === "prices" && loading && (
         <div className="rounded-2xl border border-[#C9C4B0] bg-white p-6 flex items-center gap-2.5 text-sm text-[#495238]">
           <Loader2 className="h-4 w-4 animate-spin text-[#556B2F]" />
           {t.loading}
         </div>
       )}
 
-      {error && (
+      {viewMode === "prices" && error && (
         <div className="rounded-2xl border border-[#C65D36]/30 bg-[#FCE8E0] px-4 py-3 text-xs font-medium text-[#6D2812]">
           {error}
         </div>
       )}
 
       {/* Dealer Comparison List */}
-      {!loading && data && (
+      {viewMode === "prices" && !loading && data && (
         <>
           <section aria-labelledby="dealer-checklist-heading" className="space-y-2">
             <div className="flex items-center justify-between px-1">
