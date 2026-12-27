@@ -40,7 +40,8 @@ async def transcribe_voice(audio_base64: str, mime_type: str, lang: LangCode) ->
                                     {"inline_data": {"mime_type": mime_type, "data": audio_base64}},
                                 ]
                             }
-                        ]
+                        ],
+                        "generationConfig": {"thinkingConfig": {"thinkingBudget": 0}},
                     },
                 )
                 resp.raise_for_status()

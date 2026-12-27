@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -8,7 +9,12 @@ from typing import Any, Optional
 import httpx
 
 from app.core.loader import load_crop, load_districts, load_mandi_history
-from app.engines.phase2 import get_live_mandi_advisor, scan_crop_disease
+from app.engines.phase2 import (
+    _data_gov_cache,
+    build_mandi_advisor,
+    get_live_mandi_advisor,
+    scan_crop_disease,
+)
 from app.schemas.farm import CropId, DistrictId, TrustMetadata
 from app.schemas.phase2 import DiseaseScanRequest
 from app.schemas.phase3 import (
@@ -111,16 +117,46 @@ async def _build_advisory_reply(
 
     if intent == "mandi":
         mandi_history_cfg = load_mandi_history()
-        advisor = await get_live_mandi_advisor(
-            crop_cfg=crop_cfg,
-            districts_cfg=districts_cfg,
-            mandi_history_cfg=mandi_history_cfg,
-            crop_id=crop_id,
-            district=district,
-            lat=latitude,
-            lon=longitude,
-            quantity_qtl=quantity_qtl,
-        )
+        cached_gov = _data_gov_cache.get(f"datagov:mandi:{crop_id}")
+        if cached_gov is not None:
+            advisor = build_mandi_advisor(
+                crop_cfg=crop_cfg,
+                districts_cfg=districts_cfg,
+                mandi_history_cfg=mandi_history_cfg,
+                crop_id=crop_id,
+                district=district,
+                lat=latitude,
+                lon=longitude,
+                quantity_qtl=quantity_qtl,
+                data_gov_records=cached_gov,
+            )
+        else:
+            try:
+                advisor = await asyncio.wait_for(
+                    get_live_mandi_advisor(
+                        crop_cfg=crop_cfg,
+                        districts_cfg=districts_cfg,
+                        mandi_history_cfg=mandi_history_cfg,
+                        crop_id=crop_id,
+                        district=district,
+                        lat=latitude,
+                        lon=longitude,
+                        quantity_qtl=quantity_qtl,
+                    ),
+                    timeout=4.0,
+                )
+            except asyncio.TimeoutError:
+                # ponytail: never block real-time chat on slow external mandi APIs; fall back to baseline.
+                advisor = build_mandi_advisor(
+                    crop_cfg=crop_cfg,
+                    districts_cfg=districts_cfg,
+                    mandi_history_cfg=mandi_history_cfg,
+                    crop_id=crop_id,
+                    district=district,
+                    lat=latitude,
+                    lon=longitude,
+                    quantity_qtl=quantity_qtl,
+                )
         best = advisor.best_mandi
         sos = advisor.sell_or_store
         if lang == "mr":
@@ -631,20 +667,31 @@ async def build_chat_turn(payload: ChatTurnRequest, skip_llm: bool = False) -> C
                 target_dist=target_dist,
                 intent=base_reply.intent,
             )
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
-                r.raise_for_status()
-                cand = (
-                    r.json().get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text", "")
-                    .replace("**", "")
-                    .strip()
-                )
-                if cand:
-                    reply_text = cand
+            for model_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+                    async with httpx.AsyncClient(timeout=8.0) as client:
+                        r = await client.post(
+                            url,
+                            json={
+                                "contents": [{"parts": [{"text": prompt}]}],
+                                "generationConfig": {"thinkingConfig": {"thinkingBudget": 0}},
+                            },
+                        )
+                        r.raise_for_status()
+                        cand = (
+                            r.json().get("candidates", [{}])[0]
+                            .get("content", {})
+                            .get("parts", [{}])[0]
+                            .get("text", "")
+                            .replace("**", "")
+                            .strip()
+                        )
+                        if cand:
+                            reply_text = cand
+                            break
+                except Exception:
+                    continue
         except Exception:
             pass
 
@@ -687,27 +734,40 @@ async def stream_chat_turn(payload: ChatTurnRequest) -> AsyncIterator[str]:
                 target_dist=target_dist,
                 intent=base.intent,
             )
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key={gemini_key}"
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                async with client.stream("POST", url, json={"contents": [{"parts": [{"text": prompt}]}]}) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        raw_json = line[5:].strip()
-                        if not raw_json or raw_json == "[DONE]":
-                            continue
-                        chunk_obj = json.loads(raw_json)
-                        text_piece = (
-                            chunk_obj.get("candidates", [{}])[0]
-                            .get("content", {})
-                            .get("parts", [{}])[0]
-                            .get("text", "")
-                            .replace("**", "")
-                        )
-                        if text_piece:
-                            streamed_any = True
-                            yield _sse_event("delta", {"text": text_piece})
+            for model_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
+                if streamed_any:
+                    break
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:streamGenerateContent?alt=sse&key={gemini_key}"
+                    async with httpx.AsyncClient(timeout=15.0) as client:
+                        async with client.stream(
+                            "POST",
+                            url,
+                            json={
+                                "contents": [{"parts": [{"text": prompt}]}],
+                                "generationConfig": {"thinkingConfig": {"thinkingBudget": 0}},
+                            },
+                        ) as resp:
+                            resp.raise_for_status()
+                            async for line in resp.aiter_lines():
+                                if not line.startswith("data:"):
+                                    continue
+                                raw_json = line[5:].strip()
+                                if not raw_json or raw_json == "[DONE]":
+                                    continue
+                                chunk_obj = json.loads(raw_json)
+                                text_piece = (
+                                    chunk_obj.get("candidates", [{}])[0]
+                                    .get("content", {})
+                                    .get("parts", [{}])[0]
+                                    .get("text", "")
+                                    .replace("**", "")
+                                )
+                                if text_piece:
+                                    streamed_any = True
+                                    yield _sse_event("delta", {"text": text_piece})
+                except Exception:
+                    continue
         except Exception:
             streamed_any = False
 

@@ -316,6 +316,17 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
       }
     };
 
+    // ponytail: Live Talk prioritizes instant zero-latency browser TTS over edge-tts network round-trip.
+    if (liveModeRef.current && typeof window !== "undefined" && "speechSynthesis" in window) {
+      const utter = new SpeechSynthesisUtterance(nextText);
+      utter.lang = SPEECH_LANG_MAP[lang];
+      utter.rate = 0.95;
+      utter.onend = finishOne;
+      utter.onerror = finishOne;
+      window.speechSynthesis.speak(utter);
+      return;
+    }
+
     try {
       const res = await fetch(`${API_BASE}/api/v1/voice/synthesize`, {
         method: "POST",
@@ -360,6 +371,7 @@ export function SpeakChatDrawer({ lang, farm, onExecuteAction }: Props) {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       const utter = new SpeechSynthesisUtterance(nextText);
       utter.lang = SPEECH_LANG_MAP[lang];
+      utter.rate = 0.95;
       utter.onend = finishOne;
       utter.onerror = finishOne;
       window.speechSynthesis.speak(utter);
